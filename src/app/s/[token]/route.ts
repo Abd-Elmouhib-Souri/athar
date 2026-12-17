@@ -3,16 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { normalizeTunisianPhone } from "@/lib/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { html, TOKEN_RE, type CafeInfo } from "./shared";
+import { html, PHONE_COOKIE, phoneCookieOptions, TOKEN_RE, type CafeInfo } from "./shared";
 import { formView, messageView, successView } from "./views";
 
 // No segment config needed: with cacheComponents a handler that reads the
 // request (params, cookies) always runs per request, never prerendered.
 
-// Cookie that remembers the phone so returning customers never retype it.
-// The server stays the source of truth: the value is re-validated and looked
-// up in the DB on every scan.
-const PHONE_COOKIE = "athar_tel";
 const ONE_YEAR_S = 60 * 60 * 24 * 365;
 
 // Shape returned by the public.scan_token() SQL function.
@@ -138,13 +134,7 @@ function respond(
 
 // Stores the normalised phone in an httpOnly cookie (not readable by JS).
 function rememberPhone(res: NextResponse, phone: string) {
-  res.cookies.set(PHONE_COOKIE, phone, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/s",
-    maxAge: ONE_YEAR_S,
-  });
+  res.cookies.set(PHONE_COOKIE, phone, phoneCookieOptions(ONE_YEAR_S));
 }
 
 /**

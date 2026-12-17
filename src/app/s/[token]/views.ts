@@ -42,6 +42,11 @@ input[type=tel],input[type=password]{font-size:1.2rem;padding:12px;width:100%;bo
 label{display:block;text-align:left;font-size:.9rem;margin:8px 0}
 button{font-size:1.1rem;padding:12px;width:100%;border:0;border-radius:8px;background:#111;color:#fff}
 .err{color:#b00020}
+.small{font-size:.8rem;margin-top:32px}
+.small a{color:#666}
+.danger{background:#b00020}
+.legal{text-align:left;line-height:1.5}
+.legal h2{font-size:1.05rem;margin:20px 0 6px}
 </style>
 </head>
 <body><main>
@@ -87,7 +92,70 @@ export function successView(
     `<p class="big">+1 tampon</p>
 <p class="count">${esc(count)}/${esc(seuil)}</p>
 <p class="derja">Ya3tik essa7a !</p>
-${reward}`,
+${reward}
+${deleteLink(token)}`,
+  );
+}
+
+// Discreet link to the deletion confirm step, shown to an identified customer.
+function deleteLink(token: string): string {
+  return `<p class="small"><a href="/s/${encodeURIComponent(token)}/supprimer">Supprimer mes données</a> · <a href="/confidentialite">Confidentialité</a></p>`;
+}
+
+/**
+ * Deletion confirm step (GET, writes nothing). The masked phone shows the
+ * customer which card is about to be erased without printing the full number.
+ */
+export function confirmDeleteView(cafe: CafeInfo, token: string, maskedPhone: string): string {
+  return layout(
+    cafe,
+    `<p><strong>Supprimer mes données ?</strong></p>
+<p>Votre numéro ${esc(maskedPhone)}, vos tampons et vos récompenses chez ${esc(cafe.nom)} seront effacés définitivement.</p>
+<p class="derja">Noumrou mte3ek, el tampons w el cadeaux lkol bech yetna77aw nehai.</p>
+<form method="post" action="/s/${encodeURIComponent(token)}/supprimer">
+<button type="submit" class="danger">Oui, tout supprimer</button>
+</form>
+<p class="small"><a href="/confidentialite">Confidentialité</a></p>`,
+  );
+}
+
+/** Deletion done. */
+export function deletedView(cafe: CafeInfo): string {
+  return layout(
+    cafe,
+    `<p class="big">Données supprimées</p>
+<p>Votre numéro et votre carte de fidélité chez ${esc(cafe.nom)} ont été effacés.</p>
+<p class="derja">Fassa5na noumrou mte3ek w el carte mte3ek.</p>`,
+  );
+}
+
+/**
+ * Privacy notice (FR + Tunisian derja). Generic: it applies to every café
+ * using the service, so no café name is hard-coded here.
+ */
+export function privacyView(): string {
+  return layout(
+    null,
+    `<div class="legal">
+<h1>Confidentialité</h1>
+
+<h2>Ce que nous gardons</h2>
+<p>Uniquement votre <strong>numéro de téléphone</strong>, avec la date de votre accord, et la date de chaque tampon et de chaque récompense liés à ce numéro. Pas de nom, pas d'e-mail, pas de localisation.</p>
+<p class="derja">Nched ken noumrou mte3ek, w wa9tech 5dhit kol tampon w kol cadeau. Ma nched la esmek, la email, la win ta9ra.</p>
+
+<h2>Pourquoi</h2>
+<p>Seulement pour votre carte de fidélité dans le café où vous avez scanné le QR code : compter vos tampons, une fois par jour au maximum, et vous offrir la récompense. Votre numéro n'est jamais vendu, jamais partagé, et jamais utilisé pour de la publicité ou des SMS.</p>
+<p class="derja">Ken bech na3arfou 9addech 3andek men tampon fel café w na3tiwek el cadeau. Ma nbi3ouh l 7atta 7ad w ma nab3thoulek 7atta pub.</p>
+
+<h2>Combien de temps</h2>
+<p>Tant que vous utilisez la carte, ou jusqu'à ce que vous demandiez la suppression.</p>
+<p class="derja">9add ma testa3mel el carte, wala 7atta tetlob na7iwh.</p>
+
+<h2>Supprimer vos données</h2>
+<p>Après un scan, sur la page de votre tampon, touchez <strong>« Supprimer mes données »</strong> puis confirmez : votre numéro, vos tampons et vos récompenses sont effacés immédiatement. Vous pouvez aussi le demander directement au café.</p>
+<p class="derja">Ba3d ma tscanni, fel page mta3 el tampon, enzel 3la « Supprimer mes données » w akked : kol chay yetfassa5 fel wa9t. Tnajjem zeda to5rob lel café w tetlob.</p>
+<p>Un QR code déjà utilisé reste utilisé après la suppression.</p>
+</div>`,
   );
 }
 
@@ -128,7 +196,8 @@ ${error}
 <label><input type="checkbox" name="consentement" value="1" required>
 J'accepte que ${esc(cafe.nom)} conserve mon numéro uniquement pour ma carte de fidélité.</label>
 <button type="submit">Valider</button>
-</form>`,
+</form>
+<p class="small"><a href="/confidentialite">Confidentialité — ce que nous gardons et comment le supprimer</a></p>`,
   );
 }
 

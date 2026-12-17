@@ -4,6 +4,22 @@ import { NextResponse } from "next/server";
 // touching the database.
 export const TOKEN_RE = /^[A-Za-z0-9_-]{4,64}$/;
 
+// Cookie that remembers the phone so returning customers never retype it.
+// The server stays the source of truth: the value is re-validated and looked
+// up in the DB on every scan.
+export const PHONE_COOKIE = "athar_tel";
+
+/** Phone cookie options; maxAge 0 deletes it (same name + path required). */
+export function phoneCookieOptions(maxAge: number) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/s",
+    maxAge,
+  };
+}
+
 // Café branding shown on every page: always read from the DB.
 export type CafeInfo = { nom: string; logoUrl: string | null };
 
