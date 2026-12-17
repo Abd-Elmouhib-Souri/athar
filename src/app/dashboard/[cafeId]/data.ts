@@ -1,0 +1,52 @@
+import type { NextRequest } from "next/server";
+
+import { SESSION_COOKIE, verifySession } from "@/lib/dashboard-session";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+import type { Cafe, Stats } from "./views";
+
+// Café ids are uuids; anything else is rejected before any query.
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Café row with the fields the dashboard shows (never the PIN hash). */
+export async function loadCafe(cafeId: string): Promise<Cafe | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("cafes")
+    .select("id, nom, logo_url, recompense_label, seuil_tampons, pin_du_jour")
+    .eq("id", cafeId)
+    .maybeSingle();
+  if (error) throw error;
+  return data as Cafe | null;
+}
+
+/** Read-only analytics computed in SQL (cafe_stats). */
+export async function loadStats(cafeId: string): Promise<Stats> {
+  const { data, error } = await getSupabaseAdmin().rpc("cafe_stats", { p_cafe: cafeId });
+  if (error) throw error;
+  return data as Stats;
+}
+
+/** True if the request carries a valid owner session for THIS café. */
+export function isOwner(request: NextRequest, cafeId: string): boolean {
+  return verifySession(request.cookies.get(SESSION_COOKIE)?.value, cafeId);
+}
+
+/**
+ * Defence in depth against cross-site form posts (on top of the SameSite=Strict
+ * cookie): a browser POST from another origin is refused.
+ */
+export function sameOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  return origin === null || origin === request.nextUrl.origin;
+}
+
+/** Owner cookie options: dashboard paths of this café only. */
+export function cookieOptions(cafeId: string, maxAge: number) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict" as const,
+    path: `/dashboard/${cafeId}`,
+    maxAge,
+  };
+}
