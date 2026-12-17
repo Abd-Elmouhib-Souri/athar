@@ -38,7 +38,7 @@ h1{font-size:1.4rem;margin:12px 0}
 .big{font-size:2.6rem;font-weight:700;margin:16px 0 4px}
 .count{font-size:1.3rem}
 .derja{color:#555}
-input[type=tel]{font-size:1.2rem;padding:12px;width:100%;box-sizing:border-box;margin:12px 0}
+input[type=tel],input[type=password]{font-size:1.2rem;padding:12px;width:100%;box-sizing:border-box;margin:12px 0}
 label{display:block;text-align:left;font-size:.9rem;margin:8px 0}
 button{font-size:1.1rem;padding:12px;width:100%;border:0;border-radius:8px;background:#111;color:#fff}
 .err{color:#b00020}
@@ -51,24 +51,64 @@ ${body}
 </html>`;
 }
 
-/** Stamp granted: "+1 tampon" and the X/seuil counter. */
+/**
+ * "Récompense prête" block with the PIN form. The staff member types the
+ * café's daily PIN on the customer's phone; the form posts to the redeem
+ * endpoint of the token that granted the stamp.
+ */
+function rewardBlock(
+  token: string,
+  recompenseLabel: string,
+  error?: string,
+): string {
+  const err = error ? `<p class="err">${esc(error)}</p>` : "";
+  // Reward text comes from the café (recompense_label), never hard-coded.
+  return `<p class="big">🎁 Récompense prête</p>
+<p class="count">${esc(recompenseLabel)}</p>
+<p class="derja">Warri el écran lel caissier bech ycheddlek el cadeau.</p>
+${err}
+<form method="post" action="/s/${encodeURIComponent(token)}/redeem">
+<input type="password" name="pin" inputmode="numeric" autocomplete="off" placeholder="PIN du jour" required>
+<button type="submit">Valider la récompense</button>
+</form>`;
+}
+
+/** Stamp granted: "+1 tampon", the X/seuil counter, and the reward if reached. */
 export function successView(
   cafe: CafeInfo,
+  token: string,
   count: number,
   seuil: number,
   recompenseLabel: string,
 ): string {
-  // Reward text comes from the café (recompense_label), never hard-coded.
-  const reward =
-    count >= seuil
-      ? `<p>🎁 ${esc(recompenseLabel)} — montrez cet écran au comptoir.<br><span class="derja">Warri el écran lel caissier.</span></p>`
-      : "";
+  const reward = count >= seuil ? rewardBlock(token, recompenseLabel) : "";
   return layout(
     cafe,
     `<p class="big">+1 tampon</p>
 <p class="count">${esc(count)}/${esc(seuil)}</p>
 <p class="derja">Ya3tik essa7a !</p>
 ${reward}`,
+  );
+}
+
+/** PIN form again, after a wrong PIN. */
+export function pinView(
+  cafe: CafeInfo,
+  token: string,
+  recompenseLabel: string,
+  error: string,
+): string {
+  return layout(cafe, rewardBlock(token, recompenseLabel, error));
+}
+
+/** Reward redeemed: counter back to 0/seuil. */
+export function redeemedView(cafe: CafeInfo, recompenseLabel: string, seuil: number): string {
+  return layout(
+    cafe,
+    `<p class="big">Bon appétit !</p>
+<p>${esc(recompenseLabel)} — récompense validée.</p>
+<p class="count">0/${esc(seuil)}</p>
+<p class="derja">Sa77a ! El carte rja3et men jdid.</p>`,
   );
 }
 

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { normalizeTunisianPhone } from "@/lib/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
+import { html, TOKEN_RE, type CafeInfo } from "./shared";
 import { formView, messageView, successView } from "./views";
 
 // No segment config needed: with cacheComponents a handler that reads the
@@ -13,12 +14,6 @@ import { formView, messageView, successView } from "./views";
 // up in the DB on every scan.
 const PHONE_COOKIE = "athar_tel";
 const ONE_YEAR_S = 60 * 60 * 24 * 365;
-
-// QR tokens are short URL-safe strings; anything else is rejected before
-// touching the database.
-const TOKEN_RE = /^[A-Za-z0-9_-]{4,64}$/;
-
-type CafeInfo = { nom: string; logoUrl: string | null };
 
 // Shape returned by the public.scan_token() SQL function.
 type ScanResult =
@@ -39,21 +34,6 @@ type ScanResult =
         | "consent_required"
         | "invalid_phone";
     };
-
-// Builds an HTML response with headers suited to a one-shot scan page.
-function html(body: string, status: number): NextResponse {
-  return new NextResponse(body, {
-    status,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      // Personal result page: no shared or browser cache.
-      "Cache-Control": "no-store",
-      // The token is in the URL: never leak it to third parties (logo host).
-      "Referrer-Policy": "no-referrer",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
-}
 
 // Standard responses reused by GET and POST.
 const notFound = () =>
@@ -118,6 +98,7 @@ function respond(
       const res = html(
         successView(
           { nom: result.cafe_nom, logoUrl: result.cafe_logo_url },
+          token,
           result.count,
           result.seuil_tampons,
           result.recompense_label,
