@@ -1,6 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 
 import { createSession, SESSION_COOKIE, SESSION_TTL_S } from "@/lib/dashboard-session";
+import { redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { cookieOptions, loadCafe, sameOrigin, UUID_RE } from "../data";
@@ -49,7 +50,7 @@ export async function POST(
     switch (result.status) {
       case "ok": {
         // POST-redirect-GET to the dashboard with the session cookie.
-        const res = NextResponse.redirect(new URL(`/dashboard/${cafeId}`, request.url), 303);
+        const res = redirectSeeOther(`/dashboard/${cafeId}`);
         res.cookies.set(SESSION_COOKIE, createSession(cafeId), cookieOptions(cafeId, SESSION_TTL_S));
         return res;
       }

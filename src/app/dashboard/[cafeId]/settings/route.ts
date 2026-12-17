@@ -1,5 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 
+import { redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { isOwner, loadCafe, loadStats, sameOrigin, UUID_RE } from "../data";
@@ -75,7 +76,7 @@ export async function POST(
     if (error) throw error;
 
     // POST-redirect-GET: a refresh never re-submits the form.
-    return NextResponse.redirect(new URL(`/dashboard/${cafeId}?saved=1`, request.url), 303);
+    return redirectSeeOther(`/dashboard/${cafeId}?saved=1`);
   } catch (err) {
     return serverError("dashboard.settings", err, brand);
   }

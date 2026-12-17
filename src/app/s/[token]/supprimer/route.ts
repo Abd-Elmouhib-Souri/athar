@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { normalizeTunisianPhone } from "@/lib/phone";
+import { isSameOrigin } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import {
@@ -109,8 +110,7 @@ export async function POST(
   if (!TOKEN_RE.test(token)) return nothingToDelete(null);
 
   // A destructive POST is refused when it comes from another site.
-  const origin = request.headers.get("origin");
-  if (origin !== null && origin !== request.nextUrl.origin) {
+  if (!isSameOrigin(request)) {
     return html(messageView(null, "Requête refusée", "Famma mochkla."), 403);
   }
 

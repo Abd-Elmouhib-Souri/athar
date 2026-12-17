@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { SESSION_COOKIE, verifySession } from "@/lib/dashboard-session";
+import { isSameOrigin } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import type { Cafe, Stats } from "./views";
@@ -33,11 +34,11 @@ export function isOwner(request: NextRequest, cafeId: string): boolean {
 
 /**
  * Defence in depth against cross-site form posts (on top of the SameSite=Strict
- * cookie): a browser POST from another origin is refused.
+ * cookie): a browser POST from another origin is refused. Proxy-aware: the
+ * public host comes from x-forwarded-host, not from request.url.
  */
 export function sameOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  return origin === null || origin === request.nextUrl.origin;
+  return isSameOrigin(request);
 }
 
 /** Owner cookie options: dashboard paths of this café only. */
