@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { isOwner, loadCafe, loadStats, sameOrigin, UUID_RE } from "../data";
-import { dashboardView, html, loginView, messageView } from "../views";
+import { dashboardView, html, loginView, messageView, serverError, type Cafe } from "../views";
 
 type Settings = {
   nom: string;
@@ -56,9 +56,12 @@ export async function POST(
   if (!UUID_RE.test(cafeId)) return notFound();
   if (!sameOrigin(request)) return html(messageView("Refusé", "Origine invalide."), 403);
 
+  // Kept outside the try so a later failure can still show café branding.
+  let brand: Cafe | null = null;
   try {
     const cafe = await loadCafe(cafeId);
     if (!cafe) return notFound();
+    brand = cafe;
     // No valid owner session for this café: nothing is written.
     if (!isOwner(request, cafeId)) return html(loginView(cafe), 401);
 
@@ -74,7 +77,6 @@ export async function POST(
     // POST-redirect-GET: a refresh never re-submits the form.
     return NextResponse.redirect(new URL(`/dashboard/${cafeId}?saved=1`, request.url), 303);
   } catch (err) {
-    console.error("dashboard settings failed", err);
-    return html(messageView("Erreur", "Réessayez dans un instant."), 500);
+    return serverError("dashboard.settings", err, brand);
   }
 }

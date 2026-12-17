@@ -201,6 +201,22 @@ J'accepte que ${esc(cafe.nom)} conserve mon numéro uniquement pour ma carte de 
   );
 }
 
+/**
+ * Unexpected server/DB failure (HTTP 500). Branded when the café was
+ * already loaded, generic shell otherwise. Shows only a short reference,
+ * never the error, the token or the phone. No retry link: it would have
+ * to carry the token, and the customer can simply rescan the QR.
+ */
+export function errorView(cafe: CafeInfo | null, ref: string): string {
+  return layout(
+    cafe,
+    `<p class="big">Oups, un souci technique</p>
+<p>Rien n'a été perdu. Réessayez dans un instant en scannant à nouveau le QR code.</p>
+<p class="derja">Famma mochkla sghira, 3awed scanni el QR ba3d chwaya.</p>
+<p class="small">Réf. ${esc(ref)}</p>`,
+  );
+}
+
 /** Generic message page (409 already used, daily limit, unknown token...). */
 export function messageView(cafe: CafeInfo | null, fr: string, derja: string): string {
   return layout(cafe, `<p class="big">${esc(fr)}</p><p class="derja">${esc(derja)}</p>`);

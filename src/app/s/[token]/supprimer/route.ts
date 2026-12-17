@@ -3,7 +3,14 @@ import type { NextRequest } from "next/server";
 import { normalizeTunisianPhone } from "@/lib/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { html, PHONE_COOKIE, phoneCookieOptions, TOKEN_RE, type CafeInfo } from "../shared";
+import {
+  html,
+  PHONE_COOKIE,
+  phoneCookieOptions,
+  serverError,
+  TOKEN_RE,
+  type CafeInfo,
+} from "../shared";
 import { confirmDeleteView, deletedView, messageView } from "../views";
 
 type DeleteResult =
@@ -32,7 +39,12 @@ const notYours = (cafe: CafeInfo | null) =>
  * A forged cookie alone (someone else's number) is therefore not enough,
  * and neither is a token URL opened on another phone.
  */
-async function resolve(request: NextRequest, token: string) {
+async function resolve(
+  request: NextRequest,
+  token: string,
+  // Filled as soon as the café is known, so the caller can brand a 500.
+  seen: { cafe: CafeInfo | null },
+) {
   const db = getSupabaseAdmin();
   const { data, error } = await db
     .from("tokens")
@@ -46,6 +58,7 @@ async function resolve(request: NextRequest, token: string) {
     | { nom: string; logo_url: string | null }
     | null;
   const cafe: CafeInfo | null = row ? { nom: row.nom, logoUrl: row.logo_url } : null;
+  seen.cafe = cafe;
   // Token never granted a stamp, or its customer was already deleted.
   if (!data.used_by || !cafe) return { kind: "none" as const, cafe };
 
@@ -74,16 +87,16 @@ export async function GET(
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return nothingToDelete(null);
 
+  const seen: { cafe: CafeInfo | null } = { cafe: null };
   try {
-    const who = await resolve(request, token);
+    const who = await resolve(request, token, seen);
     if (who.kind === "none") return nothingToDelete(who.cafe);
     if (who.kind === "forbidden") return notYours(who.cafe);
     // "+216 •• ••• 456": enough to recognise one's own number.
     const masked = `+216 •• ••• ${who.phone.slice(-3)}`;
     return html(confirmDeleteView(who.cafe, token, masked), 200);
   } catch (err) {
-    console.error("delete confirm failed", err);
-    return html(messageView(null, "Erreur, réessayez", "Famma mochkla, 3awed jarreb."), 500);
+    return serverError("delete.confirm", err, seen.cafe);
   }
 }
 
@@ -101,8 +114,9 @@ export async function POST(
     return html(messageView(null, "Requête refusée", "Famma mochkla."), 403);
   }
 
+  const seen: { cafe: CafeInfo | null } = { cafe: null };
   try {
-    const who = await resolve(request, token);
+    const who = await resolve(request, token, seen);
     if (who.kind === "none") return nothingToDelete(who.cafe);
     if (who.kind === "forbidden") return notYours(who.cafe);
 
@@ -119,7 +133,6 @@ export async function POST(
     res.cookies.set(PHONE_COOKIE, "", phoneCookieOptions(0));
     return res;
   } catch (err) {
-    console.error("delete failed", err);
-    return html(messageView(null, "Erreur, réessayez", "Famma mochkla, 3awed jarreb."), 500);
+    return serverError("delete.post", err, seen.cafe);
   }
 }

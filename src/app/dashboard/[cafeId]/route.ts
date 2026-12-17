@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { isOwner, loadCafe, loadStats, UUID_RE } from "./data";
-import { dashboardView, html, loginView, messageView } from "./views";
+import { dashboardView, html, loginView, messageView, serverError, type Cafe } from "./views";
 
 const notFound = () => html(messageView("Café introuvable", "Vérifiez le lien."), 404);
 
@@ -14,9 +14,12 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/dashb
   const { cafeId } = await params;
   if (!UUID_RE.test(cafeId)) return notFound();
 
+  // Kept outside the try so a later failure can still show café branding.
+  let brand: Cafe | null = null;
   try {
     const cafe = await loadCafe(cafeId);
     if (!cafe) return notFound();
+    brand = cafe;
 
     // Nothing but the café's public branding is shown before login.
     if (!isOwner(request, cafeId)) return html(loginView(cafe), 401);
@@ -29,7 +32,6 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/dashb
       200,
     );
   } catch (err) {
-    console.error("dashboard GET failed", err);
-    return html(messageView("Erreur", "Réessayez dans un instant."), 500);
+    return serverError("dashboard.get", err, brand);
   }
 }

@@ -3,7 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { normalizeTunisianPhone } from "@/lib/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { html, PHONE_COOKIE, phoneCookieOptions, TOKEN_RE, type CafeInfo } from "./shared";
+import {
+  html,
+  PHONE_COOKIE,
+  phoneCookieOptions,
+  serverError,
+  TOKEN_RE,
+  type CafeInfo,
+} from "./shared";
 import { formView, messageView, successView } from "./views";
 
 // No segment config needed: with cacheComponents a handler that reads the
@@ -38,8 +45,6 @@ const alreadyUsed = (cafe: CafeInfo | null) =>
   html(messageView(cafe, "QR code déjà utilisé", "El QR hedha ste3meltou deja."), 409);
 const cafeInactive = (cafe: CafeInfo | null) =>
   html(messageView(cafe, "Programme de fidélité indisponible", "El fidélité msakra tawa."), 410);
-const serverError = () =>
-  html(messageView(null, "Erreur, réessayez", "Famma mochkla, 3awed jarreb."), 500);
 
 /**
  * Reads the token and its café without modifying anything. Used to answer
@@ -145,9 +150,12 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/s/[to
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return notFound();
 
+  // Kept outside the try so a later failure can still show café branding.
+  let cafe: CafeInfo | null = null;
   try {
     const found = await loadToken(token);
     if (!found) return notFound();
+    cafe = found.cafe;
     // Single-use: any re-scan of a granted token is refused with 409.
     if (found.usedAt !== null) return alreadyUsed(found.cafe);
     if (!found.actif) return cafeInactive(found.cafe);
@@ -160,8 +168,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/s/[to
     // a new one is sent to the form by the "consent_required" status.
     return respond(await grant(token, phone, false), token, phone, found.cafe);
   } catch (err) {
-    console.error("scan GET failed", err);
-    return serverError();
+    return serverError("scan.get", err, cafe);
   }
 }
 
@@ -170,9 +177,11 @@ export async function POST(request: NextRequest, { params }: RouteContext<"/s/[t
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return notFound();
 
+  let cafe: CafeInfo | null = null;
   try {
     const found = await loadToken(token);
     if (!found) return notFound();
+    cafe = found.cafe;
     if (found.usedAt !== null) return alreadyUsed(found.cafe);
     if (!found.actif) return cafeInactive(found.cafe);
 
@@ -198,7 +207,6 @@ export async function POST(request: NextRequest, { params }: RouteContext<"/s/[t
     }
     return respond(result, token, phone, found.cafe);
   } catch (err) {
-    console.error("scan POST failed", err);
-    return serverError();
+    return serverError("scan.post", err, cafe);
   }
 }

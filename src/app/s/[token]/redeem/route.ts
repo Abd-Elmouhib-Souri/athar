@@ -2,7 +2,7 @@ import { type NextRequest } from "next/server";
 
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { html, TOKEN_RE, type CafeInfo } from "../shared";
+import { html, serverError, TOKEN_RE, type CafeInfo } from "../shared";
 import { messageView, pinView, redeemedView } from "../views";
 
 // Shape returned by the public.redeem_reward() SQL function.
@@ -59,10 +59,13 @@ export async function POST(
     html(messageView(null, "QR code inconnu", "El QR hedha mouch mawjoud."), 404);
   if (!TOKEN_RE.test(token)) return unknown();
 
+  // Kept outside the try so a later failure can still show café branding.
+  let brand: CafeInfo | null = null;
   try {
     const found = await loadCafe(token);
     if (!found) return unknown();
     const { cafe, recompenseLabel } = found;
+    brand = cafe;
 
     // Malformed PIN: refused like a wrong one, without spending an attempt.
     const form = await request.formData();
@@ -131,7 +134,6 @@ export async function POST(
         return unknown();
     }
   } catch (err) {
-    console.error("redeem failed", err);
-    return html(messageView(null, "Erreur, réessayez", "Famma mochkla, 3awed jarreb."), 500);
+    return serverError("redeem.post", err, brand);
   }
 }

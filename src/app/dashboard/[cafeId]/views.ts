@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { logServerError } from "@/lib/server-error";
+
 // Server-rendered HTML for the owner dashboard: no client JS, so it stays
 // fast on a café's phone or old tablet.
 
@@ -116,9 +118,38 @@ ${error ? `<p class="err">${esc(error)}</p>` : ""}
   );
 }
 
-/** Generic message page (unknown café, server error). */
+/** Generic message page (unknown café, refused request). */
 export function messageView(title: string, text: string): string {
   return layout(title, `<section><h2>${esc(title)}</h2><p>${esc(text)}</p></section>`);
+}
+
+/**
+ * Unexpected server/DB failure. Branded when the café was already loaded,
+ * generic otherwise. Only a short reference is shown, never the error.
+ */
+export function errorView(cafe: Pick<Cafe, "nom" | "logo_url"> | null, ref: string): string {
+  const head = cafe ? `<header>${logo(cafe, 48)}<h1>${esc(cafe.nom)}</h1></header>` : "";
+  return layout(
+    cafe ? `${cafe.nom} — erreur` : "Erreur",
+    `${head}
+<section>
+<h2>Oups, un souci technique</h2>
+<p>Le tableau de bord n'a pas pu se charger. Aucune donnée n'a été perdue : réessayez dans un instant.</p>
+<p class="muted">Famma mochkla sghira, 3awed jarreb ba3d chwaya.</p>
+<p class="muted">Réf. ${esc(ref)}</p>
+</section>`,
+  );
+}
+
+/** Friendly 500: sanitised log entry + branded error page. */
+export function serverError(
+  scope: string,
+  err: unknown,
+  cafe: Pick<Cafe, "nom" | "logo_url"> | null,
+): NextResponse {
+  const res = html(errorView(cafe, logServerError(scope, err)), 500);
+  res.headers.set("Retry-After", "30");
+  return res;
 }
 
 // ---------------------------------------------------------------------------

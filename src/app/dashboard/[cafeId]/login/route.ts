@@ -4,7 +4,7 @@ import { createSession, SESSION_COOKIE, SESSION_TTL_S } from "@/lib/dashboard-se
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { cookieOptions, loadCafe, sameOrigin, UUID_RE } from "../data";
-import { html, loginView, messageView } from "../views";
+import { html, loginView, messageView, serverError, type Cafe } from "../views";
 
 type VerifyResult =
   | { status: "ok" }
@@ -26,9 +26,12 @@ export async function POST(
   if (!UUID_RE.test(cafeId)) return notFound();
   if (!sameOrigin(request)) return html(messageView("Refusé", "Origine invalide."), 403);
 
+  // Kept outside the try so a later failure can still show café branding.
+  let brand: Cafe | null = null;
   try {
     const cafe = await loadCafe(cafeId);
     if (!cafe) return notFound();
+    brand = cafe;
 
     const form = await request.formData();
     const raw = form.get("pin");
@@ -64,7 +67,6 @@ export async function POST(
         return notFound();
     }
   } catch (err) {
-    console.error("dashboard login failed", err);
-    return html(messageView("Erreur", "Réessayez dans un instant."), 500);
+    return serverError("dashboard.login", err, brand);
   }
 }

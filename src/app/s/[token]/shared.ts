@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { logServerError } from "@/lib/server-error";
+
+import { errorView } from "./views";
+
 // QR tokens are short URL-safe strings; anything else is rejected before
 // touching the database.
 export const TOKEN_RE = /^[A-Za-z0-9_-]{4,64}$/;
@@ -36,4 +40,16 @@ export function html(body: string, status: number): NextResponse {
       "X-Content-Type-Options": "nosniff",
     },
   });
+}
+
+/**
+ * Friendly 500 for unexpected server/DB failures: logs a sanitised entry,
+ * then shows the café-branded error page (generic if the café is unknown).
+ * Client errors (403/404/409/429) never go through here.
+ */
+export function serverError(scope: string, err: unknown, cafe: CafeInfo | null): NextResponse {
+  const res = html(errorView(cafe, logServerError(scope, err)), 500);
+  // Tell clients and proxies this is temporary.
+  res.headers.set("Retry-After", "30");
+  return res;
 }
