@@ -1,10 +1,12 @@
 """Generate a batch of single-use QR tokens and the matching printable pages.
 
 For one café:
-  1. create N unguessable 10-char base62 tokens and insert them in `tokens`,
-  2. render each as a low-density QR for https://<domain>/s/<token>,
-  3. stamp one QR into the reserved white square of the coloring PDF,
-     producing one page per token (A4 or A5 templates).
+  1. create N unguessable 10-char base62 tokens sharing one `batch_id` (UUID v4),
+  2. render each as an EC-M (>= 15% recovery) QR for https://<domain>/s/<token>,
+  3. stamp one QR into the reserved white square of the coloring PDF (A4 or A5),
+  4. write and verify a temporary PDF in the target directory,
+  5. insert all tokens atomically in `tokens`, then rename the PDF into place
+     (rolling back the batch in DB if finalisation fails).
 
 Usage:
   python qr/generate_batch.py --cafe-id <uuid> --count 50 \
@@ -16,6 +18,7 @@ Supabase credentials are read from .env.local (server-side service-role key).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import io
 import json
 import os
@@ -23,8 +26,11 @@ import re
 import secrets
 import string
 import sys
+import tempfile
+import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -41,6 +47,9 @@ TOKEN_LENGTH = 10  # 62^10 ~ 8.4e17 values (~59.5 bits): not guessable.
 # Safety cap per run, so a typo (--count 50000) does not flood the table.
 MAX_COUNT = 2000
 
+# Byte-mode capacity of QR version 3 at EC-M (15% recovery).
+MAX_V3_EC_M_BYTES = 42
+
 
 def new_token() -> str:
     """One token from the OS CSPRNG (never `random`, which is predictable)."""
@@ -53,6 +62,11 @@ def new_tokens(count: int) -> list[str]:
     while len(tokens) < count:
         tokens.add(new_token())
     return sorted(tokens)
+
+
+def mask_token(token: str) -> str:
+    """Short prefix for logs so raw single-use tokens never leak to stdout."""
+    return f"{token[:4]}..."
 
 
 # --- Page geometry ----------------------------------------------------------
@@ -69,9 +83,18 @@ class Box:
     size: float
 
 
+@dataclass(frozen=True)
+class QrMetrics:
+    """Measured properties of the QR symbols rendered in a batch."""
+
+    version: int
+    error: str
+    modules_with_border: int
+    module_mm: float
+
+
 # Portrait page sizes in mm and the default reserved square for each:
-# bottom-right corner, inside a safe print margin. A5 gets a smaller square
-# but modules stay above ~0.85 mm, readable by any phone camera.
+# bottom-right corner, inside a safe print margin.
 FORMATS: dict[str, tuple[tuple[float, float], Box]] = {
     "A4": ((210.0, 297.0), Box(x=158.0, y=12.0, size=40.0)),
     "A5": ((148.0, 210.0), Box(x=106.0, y=10.0, size=32.0)),
@@ -102,32 +125,58 @@ def parse_box(value: str) -> Box:
     return Box(x, y, size)
 
 
-# --- QR rendering -----------------------------------------------------------
+# --- QR rendering & verification --------------------------------------------
 
 QUIET_ZONE = 4  # modules of white border required by the QR spec.
 
 
-def qr_page(url: str) -> PageObject:
-    """Render the URL as a vector QR (one PDF page, 1 pt per module).
+def build_qr_symbol(url: str, *, allow_v4: bool) -> segno.QRCode:
+    """Build an EC-M (>= 15% recovery) QR symbol and enforce density limits.
 
-    Low density: error level "L" lets segno pick the smallest version that
-    fits the URL. boost_error (segno default) then raises the correction
-    level as far as that same version allows, so robustness against a
-    crayon stroke improves at zero extra density.
+    EC-M resists stray crayon marks on printed coloring sheets. boost_error
+    raises recovery further whenever the same QR version still has headroom,
+    at zero extra density.
     """
-    qr = segno.make_qr(url, error="L", boost_error=True)
+    qr = segno.make_qr(url, error="M", boost_error=True)
+    version = int(qr.version)
+    if version > 3 and not allow_v4:
+        raise SystemExit(
+            f"URL length ({len(url)} chars) exceeds QR version 3 EC-M capacity "
+            f"({MAX_V3_EC_M_BYTES} bytes max; produced v{version} EC-{qr.error}). "
+            "Use a shorter --base-url (<= 29 chars, e.g. https://athar.tn) or "
+            "pass --allow-v4 explicitly."
+        )
+    if version > 4:
+        raise SystemExit(
+            f"URL length ({len(url)} chars) produces QR v{version} EC-{qr.error}, "
+            "which is too dense for reliable mobile scanning on printed sheets."
+        )
+    return qr
+
+
+def qr_page(url: str, box: Box, *, allow_v4: bool) -> tuple[PageObject, QrMetrics]:
+    """Render the URL as a vector QR (one PDF page, 1 pt per module)."""
+    qr = build_qr_symbol(url, allow_v4=allow_v4)
+    modules_with_border = int(qr.symbol_size(border=QUIET_ZONE)[0])
+    metrics = QrMetrics(
+        version=int(qr.version),
+        error=str(qr.error),
+        modules_with_border=modules_with_border,
+        module_mm=box.size / modules_with_border,
+    )
     buffer = io.BytesIO()
     # Vector output: sharp at any print resolution, tiny file size.
     qr.save(buffer, kind="pdf", scale=1, border=QUIET_ZONE)
-    return PdfReader(io.BytesIO(buffer.getvalue())).pages[0]
+    return PdfReader(io.BytesIO(buffer.getvalue())).pages[0], metrics
 
 
-def add_stamped_page(writer: PdfWriter, template_path: Path, qr: PageObject, box: Box) -> None:
-    """Append a fresh copy of the template's first page with the QR in `box`."""
-    # Re-read the template so every output page is an independent object
-    # (merging into a shared page would stack all QRs on the same page).
-    # The page is attached to the writer before merging, as pypdf requires.
-    page = writer.add_page(PdfReader(template_path).pages[0])
+def add_stamped_page(
+    writer: PdfWriter, template_bytes: bytes, qr: PageObject, box: Box
+) -> None:
+    """Append a fresh in-memory copy of the template's first page with the QR."""
+    # Re-parse from the in-memory buffer so every page is an independent object
+    # without hitting the disk on every page of a large print run.
+    page = writer.add_page(PdfReader(io.BytesIO(template_bytes)).pages[0])
 
     qr_size_pt = float(qr.mediabox.width)  # square, includes the quiet zone
     box_size_pt = box.size * MM_TO_PT
@@ -140,20 +189,124 @@ def add_stamped_page(writer: PdfWriter, template_path: Path, qr: PageObject, box
     page.merge_transformed_page(qr, Transformation().scale(scale, scale).translate(tx, ty))
 
 
-def render_batch(tokens: list[str], base_url: str, template: Path, box: Box) -> bytes:
+def render_batch(
+    tokens: list[str],
+    base_url: str,
+    template_bytes: bytes,
+    box: Box,
+    *,
+    allow_v4: bool,
+) -> tuple[bytes, QrMetrics]:
     """Build the whole PDF in memory: one page per token."""
     writer = PdfWriter()
+    metrics: QrMetrics | None = None
     for token in tokens:
-        add_stamped_page(writer, template, qr_page(f"{base_url}/s/{token}"), box)
+        qr_obj, m = qr_page(f"{base_url}/s/{token}", box, allow_v4=allow_v4)
+        metrics = m
+        add_stamped_page(writer, template_bytes, qr_obj, box)
+    if metrics is None:
+        raise RuntimeError("Cannot render an empty token batch.")
     buffer = io.BytesIO()
     writer.write(buffer)
-    return buffer.getvalue()
+    return buffer.getvalue(), metrics
+
+
+def _decode_pdf_qrs(pdf_path: Path) -> list[str] | None:
+    """Decode QR payloads from each page when optional decoder deps are present.
+
+    Returns the list of decoded URLs, or None when optional rasteriser/decoder
+    libraries are not installed in the current environment.
+    """
+    has_pyzbar = importlib.util.find_spec("pyzbar") is not None
+    has_cv2 = importlib.util.find_spec("cv2") is not None
+    has_pdfium = importlib.util.find_spec("pypdfium2") is not None
+    if not (has_pdfium and (has_pyzbar or has_cv2)):
+        return None
+
+    import pypdfium2 as pdfium  # type: ignore[import-not-found]
+
+    doc = pdfium.PdfDocument(str(pdf_path))
+    decoded: list[str] = []
+    try:
+        for idx in range(len(doc)):
+            pil_img = doc[idx].render(scale=2.0).to_pil()
+            value: str | None = None
+            if has_pyzbar:
+                from pyzbar.pyzbar import decode as zbar_decode  # type: ignore[import-not-found]
+
+                hits = zbar_decode(pil_img)
+                if hits:
+                    value = hits[0].data.decode("utf-8")
+            elif has_cv2:
+                import cv2  # type: ignore[import-not-found]
+                import numpy as np  # type: ignore[import-not-found]
+
+                detector = cv2.QRCodeDetector()
+                text, _, _ = detector.detectAndDecode(np.array(pil_img))
+                if text:
+                    value = text
+            if not value:
+                raise RuntimeError(f"QR verification failed: unreadable QR on page {idx + 1}.")
+            decoded.append(value)
+    finally:
+        doc.close()
+    return decoded
+
+
+def verify_pdf(pdf_path: Path, expected_count: int, expected_urls: list[str]) -> str:
+    """Verify the temporary PDF before inserting tokens into the database."""
+    reader = PdfReader(pdf_path)
+    actual_pages = len(reader.pages)
+    if actual_pages != expected_count:
+        raise RuntimeError(
+            f"PDF verification failed: expected {expected_count} page(s), found {actual_pages}."
+        )
+
+    decoded = _decode_pdf_qrs(pdf_path)
+    if decoded is None:
+        print(
+            "Warning: QR decode check skipped (optional packages pyzbar/cv2 + "
+            f"pypdfium2 not installed); page count verified ({actual_pages}/{expected_count}).",
+            file=sys.stderr,
+        )
+        return "page-count-only"
+
+    if decoded != expected_urls:
+        raise RuntimeError("PDF verification failed: decoded QR URLs do not match the batch.")
+    return "decoded-all"
+
+
+def write_and_verify_temp_pdf(
+    pdf_bytes: bytes,
+    out_dir: Path,
+    expected_count: int,
+    expected_urls: list[str],
+) -> tuple[Path, str]:
+    """Write PDF to a temp file in `out_dir` (same filesystem for atomic rename)."""
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=out_dir,
+            prefix=".tmp_batch_",
+            suffix=".pdf",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(pdf_bytes)
+            handle.flush()
+            os.fsync(handle.fileno())
+        verify_mode = verify_pdf(tmp_path, expected_count, expected_urls)
+        return tmp_path, verify_mode
+    except Exception:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise
 
 
 # --- Supabase (PostgREST) ---------------------------------------------------
 
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
-
 
 ENV_KEYS = ("NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "PUBLIC_BASE_URL")
 
@@ -200,37 +353,109 @@ class Supabase:
         rows = self.request("GET", f"/cafes?id=eq.{cafe_id}&select=id,nom,actif")
         return rows[0] if rows else None
 
-    def insert_tokens(self, cafe_id: str, tokens: list[str]) -> list[dict]:
-        """Insert all tokens in ONE statement: the batch is all-or-nothing."""
-        rows = [{"token": t, "cafe_id": cafe_id} for t in tokens]
-        return self.request("POST", "/tokens?select=token,cafe_id,used_at", rows, "return=representation")
+    def insert_tokens(self, cafe_id: str, batch_id: str, tokens: list[str]) -> list[dict]:
+        """Insert all tokens with a shared batch_id in ONE atomic statement."""
+        rows = [{"token": t, "cafe_id": cafe_id, "batch_id": batch_id} for t in tokens]
+        return self.request(
+            "POST",
+            "/tokens?select=token,cafe_id,batch_id,used_at",
+            rows,
+            "return=representation",
+        )
+
+    def delete_batch(self, batch_id: str) -> list[dict]:
+        """Roll back unused tokens of a failed batch in ONE statement."""
+        rows = self.request(
+            "DELETE",
+            f"/tokens?batch_id=eq.{batch_id}&used_at=is.null",
+            prefer="return=representation",
+        )
+        return rows if isinstance(rows, list) else []
 
 
-def create_batch(
-    db: Supabase, cafe_id: str, count: int, render, attempts: int = 3
-) -> tuple[list[str], bytes]:
-    """Generate tokens, render their PDF, then insert them.
+def rollback_batch(db: Supabase, batch_id: str, cause: Exception) -> None:
+    """Delete inserted unused tokens when finalising the PDF fails."""
+    try:
+        deleted = db.delete_batch(batch_id)
+        print(
+            f"Rollback succeeded: deleted {len(deleted)} unused token(s) for "
+            f"batch_id={batch_id} after finalise error ({cause}).",
+            file=sys.stderr,
+        )
+    except Exception as rb_err:
+        print(
+            f"CRITICAL: rollback failed for batch_id={batch_id} ({rb_err}) "
+            f"after finalise error ({cause}).\n"
+            "Run this SQL manually to clean up orphan tokens:\n"
+            f"  DELETE FROM public.tokens WHERE batch_id = '{batch_id}' AND used_at IS NULL;",
+            file=sys.stderr,
+        )
 
-    Order matters: rendering happens BEFORE the insert, so a rendering error
-    leaves no orphan tokens in the database; the PDF file is only written by
-    the caller AFTER the insert, so a printed QR always has a DB row.
-    A clash with an existing token is astronomically unlikely, but the
-    database (token is the primary key) remains the final judge: on a clash
-    the whole batch is regenerated.
+
+def create_and_commit_batch(
+    *,
+    db: Supabase | None,
+    cafe_id: str | None,
+    count: int,
+    base_url: str,
+    template_bytes: bytes,
+    box: Box,
+    out: Path,
+    allow_v4: bool,
+    dry_run: bool,
+    attempts: int = 3,
+) -> tuple[str, list[str], QrMetrics, str]:
+    """Generate, render, verify on disk, insert into DB, and atomically rename.
+
+    On a 409 unique clash, the temp PDF is discarded and a fresh batch (new
+    batch_id, new tokens, new rendered & verified temp PDF) is built before
+    retrying so the printed PDF can never drift from the database rows.
     """
+    out.parent.mkdir(parents=True, exist_ok=True)
+
     for _ in range(attempts):
+        batch_id = str(uuid.uuid4())
         tokens = new_tokens(count)
-        pdf_bytes = render(tokens)
+        expected_urls = [f"{base_url}/s/{t}" for t in tokens]
+        pdf_bytes, metrics = render_batch(
+            tokens, base_url, template_bytes, box, allow_v4=allow_v4
+        )
+        tmp_path, verify_mode = write_and_verify_temp_pdf(
+            pdf_bytes, out.parent, count, expected_urls
+        )
+
+        if dry_run:
+            try:
+                os.replace(tmp_path, out)
+            except Exception:
+                tmp_path.unlink(missing_ok=True)
+                raise
+            return batch_id, tokens, metrics, verify_mode
+
+        assert db is not None and cafe_id is not None
         try:
-            inserted = db.insert_tokens(cafe_id, tokens)
+            inserted = db.insert_tokens(cafe_id, batch_id, tokens)
         except urllib.error.HTTPError as exc:
-            if exc.code == 409:  # unique violation: retry with fresh tokens
+            tmp_path.unlink(missing_ok=True)
+            if exc.code == 409:  # unique clash: rebuild tokens + PDF and retry
                 continue
             raise
-        # Sanity check: the DB stored exactly the tokens that were rendered.
-        if sorted(row["token"] for row in inserted) != tokens:
-            raise SystemExit("Inserted tokens do not match the rendered batch.")
-        return tokens, pdf_bytes
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+
+        # Tokens are now in DB: any failure below MUST roll back the batch.
+        try:
+            if sorted(row["token"] for row in inserted) != tokens:
+                raise RuntimeError("Inserted tokens do not match the rendered batch.")
+            os.replace(tmp_path, out)
+        except Exception as commit_err:
+            tmp_path.unlink(missing_ok=True)
+            rollback_batch(db, batch_id, commit_err)
+            raise
+
+        return batch_id, tokens, metrics, verify_mode
+
     raise SystemExit("Could not insert a collision-free batch, aborting.")
 
 
@@ -238,12 +463,20 @@ def create_batch(
 
 
 def main(argv: list[str] | None = None) -> int:
-    # Café names are French: print UTF-8 even on a cp1252 Windows console.
+    started = time.perf_counter()
+
+    # Café names are French/Arabic: force UTF-8 even on a cp1252 Windows console.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="Generate a batch of QR coloring pages.")
-    parser.add_argument("--cafe-id", required=True, help="cafes.id (uuid)")
+    parser.add_argument(
+        "--cafe-id",
+        default=None,
+        help="cafes.id (uuid; required unless --dry-run is set)",
+    )
     parser.add_argument("--count", required=True, type=int, help="number of tokens/pages")
     parser.add_argument("--template", required=True, type=Path, help="coloring PDF (A4 or A5)")
     parser.add_argument(
@@ -254,11 +487,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--box", type=parse_box, help='reserved square "X,Y,SIZE" in mm')
     parser.add_argument("--out", type=Path, help="output PDF (default: batch_<cafe>_<time>.pdf)")
     parser.add_argument("--env-file", type=Path, default=Path(".env.local"))
+    parser.add_argument(
+        "--allow-v4",
+        action="store_true",
+        help="explicitly allow QR version 4 for URLs longer than 42 characters",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="generate and verify the PDF locally without touching Supabase",
+    )
     args = parser.parse_args(argv)
 
     # Validate inputs before touching the database.
-    if not UUID_RE.match(args.cafe_id):
+    if args.cafe_id is not None and not UUID_RE.match(args.cafe_id):
         parser.error("--cafe-id must be a uuid")
+    if not args.dry_run and not args.cafe_id:
+        parser.error("--cafe-id is required unless --dry-run is set")
     if not 1 <= args.count <= MAX_COUNT:
         parser.error(f"--count must be between 1 and {MAX_COUNT}")
     if not args.template.is_file():
@@ -270,45 +515,64 @@ def main(argv: list[str] | None = None) -> int:
     if not re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?$", base_url):
         parser.error("--base-url (or PUBLIC_BASE_URL) must look like https://domain")
 
-    # Check the template and resolve the reserved square first, so a bad
-    # template never leaves orphan tokens in the database.
-    template_page = PdfReader(args.template).pages[0]
+    # Load the template once into memory and validate geometry up front.
+    template_bytes = args.template.read_bytes()
+    template_page = PdfReader(io.BytesIO(template_bytes)).pages[0]
     if template_page.get("/Rotate", 0) not in (0, None):
         raise SystemExit("Rotated template pages are not supported; export it unrotated.")
     fmt = detect_format(template_page) if args.box is None else "custom"
     box = args.box or FORMATS[fmt][1]
 
-    supabase_url = env.get("NEXT_PUBLIC_SUPABASE_URL")
-    service_key = env.get("SUPABASE_SERVICE_ROLE_KEY")
-    if not supabase_url or not service_key:
-        raise SystemExit("NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing.")
-    db = Supabase(supabase_url, service_key)
+    db: Supabase | None = None
+    cafe_label = args.cafe_id or "dry-run"
+    if not args.dry_run:
+        supabase_url = env.get("NEXT_PUBLIC_SUPABASE_URL")
+        service_key = env.get("SUPABASE_SERVICE_ROLE_KEY")
+        if not supabase_url or not service_key:
+            raise SystemExit("NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing.")
+        db = Supabase(supabase_url, service_key)
 
-    # Never print QR codes for a café that does not exist or is disabled.
-    cafe = db.get_cafe(args.cafe_id)
-    if cafe is None:
-        raise SystemExit(f"No café with id {args.cafe_id}.")
-    if not cafe["actif"]:
-        raise SystemExit(f"Café {cafe['nom']!r} is inactive.")
+        # Never print QR codes for a café that does not exist or is disabled.
+        assert args.cafe_id is not None
+        cafe = db.get_cafe(args.cafe_id)
+        if cafe is None:
+            raise SystemExit(f"No café with id {args.cafe_id}.")
+        if not cafe["actif"]:
+            raise SystemExit(f"Café {cafe['nom']!r} is inactive.")
+        cafe_label = cafe["nom"]
 
-    # Render in memory, insert into the DB, and only then write the file.
-    tokens, pdf_bytes = create_batch(
-        db,
-        args.cafe_id,
-        args.count,
-        lambda batch: render_batch(batch, base_url, args.template, box),
-    )
-
+    cafe_tag = args.cafe_id[:8] if args.cafe_id else "dryrun"
     out = args.out or Path(
-        f"batch_{args.cafe_id[:8]}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        f"batch_{cafe_tag}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
     )
-    out.write_bytes(pdf_bytes)
 
-    print(f"Café: {cafe['nom']} | format: {fmt} | box: {box}")
-    print(f"Inserted {len(tokens)} token(s):")
-    for token in tokens:
-        print(f"  {base_url}/s/{token}")
-    print(f"Wrote {len(tokens)} page(s) to {out}")
+    batch_id, tokens, metrics, verify_mode = create_and_commit_batch(
+        db=db,
+        cafe_id=args.cafe_id,
+        count=args.count,
+        base_url=base_url,
+        template_bytes=template_bytes,
+        box=box,
+        out=out,
+        allow_v4=args.allow_v4,
+        dry_run=args.dry_run,
+    )
+
+    elapsed = time.perf_counter() - started
+    sample = ", ".join(mask_token(t) for t in tokens[:5])
+    if len(tokens) > 5:
+        sample += f", ... (+{len(tokens) - 5} more)"
+
+    mode = "dry-run" if args.dry_run else "live"
+    print(f"Mode: {mode} | Batch ID: {batch_id}")
+    print(f"Café: {cafe_label} | Format: {fmt} | Box: x={box.x}mm y={box.y}mm size={box.size}mm")
+    print(
+        f"QR: v{metrics.version} EC-{metrics.error} "
+        f"({metrics.modules_with_border}x{metrics.modules_with_border} incl. quiet zone) | "
+        f"Module: {metrics.module_mm:.2f} mm"
+    )
+    print(f"Tokens: {len(tokens)} ({sample}) | Verification: {verify_mode}")
+    print(f"Output: {out} | Duration: {elapsed:.2f}s")
     return 0
 
 
