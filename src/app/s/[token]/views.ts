@@ -1,5 +1,7 @@
-// Plain server-rendered HTML for the scan page: no client JS, no fonts,
-// a few hundred bytes of CSS, so it loads well under 2s on 4G.
+// Plain server-rendered HTML for the customer pages: no client JS, no web
+// fonts (system stack), all CSS inline, so the scan page stays well under
+// 2s on 4G. Athar brand: deep navy background, glass cards, cream text,
+// coral accent.
 
 type CafeInfo = { nom: string; logoUrl: string | null };
 
@@ -17,11 +19,66 @@ function esc(value: string | number): string {
 // javascript: or http: URL into the page.
 function logo(cafe: CafeInfo): string {
   if (!cafe.logoUrl || !/^https:\/\//i.test(cafe.logoUrl)) return "";
-  return `<img class="logo" src="${esc(cafe.logoUrl)}" alt="${esc(cafe.nom)}" width="96" height="96">`;
+  return `<img class="logo" src="${esc(cafe.logoUrl)}" alt="${esc(cafe.nom)}" width="72" height="72">`;
 }
 
-// Shared page shell. The café name is always dynamic (cafe.nom).
-function layout(cafe: CafeInfo | null, body: string): string {
+// Athar mark: cream ring and stem with the coral dot (inline, no request).
+const ATHAR_LOGO = `<svg class="mark" viewBox="0 0 88 104" width="26" height="31" aria-hidden="true"><circle cx="44" cy="56" r="25" fill="none" stroke="#EFE8DA" stroke-width="13"/><rect x="62" y="22" width="13" height="64" rx="6.5" fill="#EFE8DA"/><circle cx="44" cy="56" r="11" fill="#ED5C45"/></svg>`;
+
+// Brand tokens + components. Kept small: it ships inline with every page.
+const STYLE = `
+:root{--cream:#EFE8DA;--muted:#8B97A4;--coral:#ED5C45;--navy:#0E1620;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.15);color-scheme:dark}
+*{box-sizing:border-box}
+html{background:#0E1620}
+body{margin:0;min-height:100vh;padding:20px 16px 40px;color:var(--cream);text-align:center;line-height:1.45;
+font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif;
+background:radial-gradient(120% 80% at 50% 0%,#15263A 0%,#0E1620 70%) no-repeat,#0E1620}
+main{max-width:400px;margin:0 auto}
+.top{display:flex;align-items:center;gap:8px;margin:0 0 18px;color:var(--cream);font-weight:700;letter-spacing:.04em;font-size:.95rem}
+.card{position:relative;padding:24px 20px;border-radius:24px;border:1px solid var(--line);
+background:rgba(26,40,58,.94);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+.card{background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}}
+.card+.card{margin-top:14px}
+.links .small{margin-top:16px}
+.reward{border-color:rgba(237,92,69,.55);background:rgba(237,92,69,.16)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){.reward{background:rgba(237,92,69,.14)}}
+.logo{display:block;margin:0 auto 10px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
+h1{font-size:1.25rem;margin:0 0 6px;font-weight:700}
+.big{font-size:2rem;font-weight:800;margin:14px 0 4px;line-height:1.15}
+.big .plus{color:var(--coral)}
+.count{font-size:1.15rem}
+.derja{color:var(--muted)}
+.reward .big{font-size:1.3rem;margin-top:4px}
+.prize{font-size:2rem;font-weight:800;margin:6px 0 10px;color:var(--cream);line-height:1.15}
+.ring{display:block;margin:10px auto 4px}
+.ring .n{font-size:40px;font-weight:800;fill:var(--cream)}
+.ring .of{font-size:16px;fill:var(--muted)}
+.left{margin:6px 0 0;font-weight:600}
+input[type=tel],input[type=password]{display:block;width:100%;margin:16px 0 12px;padding:16px 18px;font-size:1.5rem;
+letter-spacing:.08em;text-align:center;color:var(--cream);caret-color:var(--coral);
+background:rgba(14,22,32,.55);border:1px solid var(--line);border-radius:16px;outline:none}
+input::placeholder{color:#5f6b78}
+input[type=tel]:focus,input[type=password]:focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(237,92,69,.3)}
+label{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:.9rem;margin:4px 0 16px;color:var(--cream)}
+input[type=checkbox]{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--coral)}
+button{display:block;width:100%;padding:16px;font-size:1.15rem;font-weight:800;letter-spacing:.02em;
+color:var(--navy);background:var(--coral);border:0;border-radius:16px;box-shadow:0 8px 24px rgba(237,92,69,.35)}
+button:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
+.danger{color:var(--coral);background:transparent;border:1.5px solid var(--coral);box-shadow:none}
+.err{color:#FF8E7A;font-weight:600}
+.small{font-size:.8rem;margin:22px 0 0;color:var(--muted)}
+.small a{color:var(--muted)}
+a{color:var(--cream)}
+.legal{text-align:left;line-height:1.55}
+.legal h1{font-size:1.4rem;margin-bottom:4px}
+.legal h2{font-size:1rem;margin:20px 0 6px;color:var(--coral)}
+.legal p{margin:6px 0}
+`;
+
+// Shared page shell. The café name and logo are always dynamic (cafe.nom,
+// cafe.logo_url); the Athar mark is the only fixed branding.
+function layout(cafe: CafeInfo | null, body: string, cardClass = "card"): string {
   const title = cafe ? esc(cafe.nom) : "Athar";
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -29,31 +86,38 @@ function layout(cafe: CafeInfo | null, body: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0E1620">
 <title>${title}</title>
-<style>
-body{font-family:system-ui,sans-serif;margin:0;padding:24px;text-align:center;color:#111;background:#fafafa}
-main{max-width:360px;margin:0 auto}
-.logo{border-radius:50%;object-fit:cover}
-h1{font-size:1.4rem;margin:12px 0}
-.big{font-size:2.6rem;font-weight:700;margin:16px 0 4px}
-.count{font-size:1.3rem}
-.derja{color:#555}
-input[type=tel],input[type=password]{font-size:1.2rem;padding:12px;width:100%;box-sizing:border-box;margin:12px 0}
-label{display:block;text-align:left;font-size:.9rem;margin:8px 0}
-button{font-size:1.1rem;padding:12px;width:100%;border:0;border-radius:8px;background:#111;color:#fff}
-.err{color:#b00020}
-.small{font-size:.8rem;margin-top:32px}
-.small a{color:#666}
-.danger{background:#b00020}
-.legal{text-align:left;line-height:1.5}
-.legal h2{font-size:1.05rem;margin:20px 0 6px}
-</style>
+<style>${STYLE}</style>
 </head>
 <body><main>
+<div class="top">${ATHAR_LOGO}<span>Athar</span></div>
+<div class="${cardClass}">
 ${cafe ? `${logo(cafe)}<h1>${esc(cafe.nom)}</h1>` : ""}
 ${body}
+</div>
 </main></body>
 </html>`;
+}
+
+/**
+ * Circular progress ring: coral arc on a faint track, rounded cap, with
+ * "X/seuil" in the centre. Pure SVG, rendered on the server.
+ */
+function progressRing(count: number, seuil: number): string {
+  const r = 64;
+  const circumference = 2 * Math.PI * r;
+  const ratio = seuil > 0 ? Math.min(count / seuil, 1) : 0;
+  const filled = (circumference * ratio).toFixed(2);
+  const arc =
+    ratio > 0
+      ? `<circle cx="80" cy="80" r="${r}" fill="none" stroke="#ED5C45" stroke-width="12" stroke-linecap="round" stroke-dasharray="${filled} ${circumference.toFixed(2)}" transform="rotate(-90 80 80)"/>`
+      : "";
+  return `<svg class="ring" viewBox="0 0 160 160" width="168" height="168" role="img" aria-label="${esc(count)} tampons sur ${esc(seuil)}">
+<circle cx="80" cy="80" r="${r}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="12"/>
+${arc}
+<text x="80" y="86" text-anchor="middle"><tspan class="n">${esc(count)}</tspan><tspan class="of" dx="2">/${esc(seuil)}</tspan></text>
+</svg>`;
 }
 
 /**
@@ -69,7 +133,7 @@ function rewardBlock(
   const err = error ? `<p class="err">${esc(error)}</p>` : "";
   // Reward text comes from the café (recompense_label), never hard-coded.
   return `<p class="big">🎁 Récompense prête</p>
-<p class="count">${esc(recompenseLabel)}</p>
+<p class="count prize">${esc(recompenseLabel)}</p>
 <p class="derja">Warri el écran lel caissier bech ycheddlek el cadeau.</p>
 ${err}
 <form method="post" action="/s/${encodeURIComponent(token)}/redeem">
@@ -78,7 +142,7 @@ ${err}
 </form>`;
 }
 
-/** Stamp granted: "+1 tampon", the X/seuil counter, and the reward if reached. */
+/** Stamp granted: "+1 tampon", the X/seuil ring, and the reward if reached. */
 export function successView(
   cafe: CafeInfo,
   token: string,
@@ -86,11 +150,24 @@ export function successView(
   seuil: number,
   recompenseLabel: string,
 ): string {
-  const reward = count >= seuil ? rewardBlock(token, recompenseLabel) : "";
+  const remaining = Math.max(seuil - count, 0);
+  // "Encore N visites" until the threshold; the reward card takes over after.
+  const left =
+    remaining > 0
+      ? `<p class="left">Encore ${remaining} visite${remaining > 1 ? "s" : ""}</p>
+<p class="derja">Mazel ${remaining} ${remaining > 1 ? "zyarat" : "zyara"}</p>`
+      : "";
+  // Threshold reached: the reward gets its own coral-tinted card, and the
+  // footer links move below it (outside any card).
+  const reward =
+    count >= seuil
+      ? `</div><div class="card reward">${rewardBlock(token, recompenseLabel)}</div><div class="links">`
+      : "";
   return layout(
     cafe,
-    `<p class="big">+1 tampon</p>
-<p class="count">${esc(count)}/${esc(seuil)}</p>
+    `<p class="big"><span class="plus">+1</span> tampon</p>
+${progressRing(count, seuil)}
+${left}
 <p class="derja">Ya3tik essa7a !</p>
 ${reward}
 ${deleteLink(token)}`,
@@ -159,14 +236,14 @@ export function privacyView(): string {
   );
 }
 
-/** PIN form again, after a wrong PIN. */
+/** PIN form again, after a wrong PIN (coral-tinted reward card). */
 export function pinView(
   cafe: CafeInfo,
   token: string,
   recompenseLabel: string,
   error: string,
 ): string {
-  return layout(cafe, rewardBlock(token, recompenseLabel, error));
+  return layout(cafe, rewardBlock(token, recompenseLabel, error), "card reward");
 }
 
 /** Reward redeemed: counter back to 0/seuil. */
@@ -175,7 +252,7 @@ export function redeemedView(cafe: CafeInfo, recompenseLabel: string, seuil: num
     cafe,
     `<p class="big">Bon appétit !</p>
 <p>${esc(recompenseLabel)} — récompense validée.</p>
-<p class="count">0/${esc(seuil)}</p>
+${progressRing(0, seuil)}
 <p class="derja">Sa77a ! El carte rja3et men jdid.</p>`,
   );
 }
@@ -187,14 +264,15 @@ export function formView(
   opts: { phone?: string; error?: string } = {},
 ): string {
   const error = opts.error ? `<p class="err">${esc(opts.error)}</p>` : "";
+  // autofocus + inputmode="tel": the numeric keypad opens straight away.
   return layout(
     cafe,
     `<p>Entrez votre numéro pour recevoir votre tampon.<br><span class="derja">Ekteb noumrou mte3ek bech te5ou tampon.</span></p>
 ${error}
 <form method="post" action="/s/${encodeURIComponent(token)}">
-<input type="tel" name="telephone" inputmode="tel" autocomplete="tel" placeholder="22 123 456" required value="${esc(opts.phone ?? "")}">
+<input type="tel" name="telephone" inputmode="tel" autocomplete="tel" placeholder="22 123 456" required autofocus value="${esc(opts.phone ?? "")}">
 <label><input type="checkbox" name="consentement" value="1" required>
-J'accepte que ${esc(cafe.nom)} conserve mon numéro uniquement pour ma carte de fidélité.</label>
+<span>J'accepte que ${esc(cafe.nom)} conserve mon numéro uniquement pour ma carte de fidélité.</span></label>
 <button type="submit">Valider</button>
 </form>
 <p class="small"><a href="/confidentialite">Confidentialité — ce que nous gardons et comment le supprimer</a></p>`,
