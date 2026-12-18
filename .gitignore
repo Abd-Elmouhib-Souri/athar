@@ -9,9 +9,10 @@
 /build
 
 # Environment files: secrets never leave the machine.
-# Only the template with empty values is tracked.
+# Only the templates with empty values are tracked.
 .env*
 !.env.example
+!tests/.env.test.example
 
 # Python (QR + print tooling)
 __pycache__/
