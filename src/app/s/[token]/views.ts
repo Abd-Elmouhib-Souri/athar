@@ -6,7 +6,7 @@
 type CafeInfo = { nom: string; logoUrl: string | null };
 
 // Escape every dynamic value before it goes into the markup.
-function esc(value: string | number): string {
+export function escapeHtml(value: string | number): string {
   return String(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -15,11 +15,22 @@ function esc(value: string | number): string {
     .replace(/'/g, "&#39;");
 }
 
-// Only https logos are rendered, so a bad DB value cannot inject a
-// javascript: or http: URL into the page.
+// Strict https:// validation via URL parser so a malformed DB value cannot
+// inject a javascript:, data:, or http: URL into the page.
+function safeHttpsUrl(raw: string | null): string | null {
+  if (!raw || raw.length > 500 || /[\s"<>]/.test(raw)) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function logo(cafe: CafeInfo): string {
-  if (!cafe.logoUrl || !/^https:\/\//i.test(cafe.logoUrl)) return "";
-  return `<img class="logo" src="${esc(cafe.logoUrl)}" alt="${esc(cafe.nom)}" width="72" height="72">`;
+  const safeUrl = safeHttpsUrl(cafe.logoUrl);
+  if (!safeUrl) return "";
+  return `<img class="logo" src="${escapeHtml(safeUrl)}" alt="${escapeHtml(cafe.nom)}" width="72" height="72">`;
 }
 
 // Athar mark: cream ring and stem with the coral dot (inline, no request).
@@ -47,6 +58,8 @@ background:rgba(26,40,58,.94);box-shadow:0 12px 40px rgba(0,0,0,.35)}
 h1{font-size:1.25rem;margin:0 0 6px;font-weight:700}
 .big{font-size:2rem;font-weight:800;margin:14px 0 4px;line-height:1.15}
 .big .plus{color:var(--coral)}
+.badge{display:inline-block;padding:5px 12px;border-radius:999px;font-size:.82rem;font-weight:700;
+color:var(--cream);background:rgba(255,255,255,.1);border:1px solid var(--line);margin:8px 0 4px}
 .count{font-size:1.15rem}
 .derja{color:var(--muted)}
 .reward .big{font-size:1.3rem;margin-top:4px}
@@ -79,9 +92,9 @@ a{color:var(--cream)}
 // Shared page shell. The café name and logo are always dynamic (cafe.nom,
 // cafe.logo_url); the Athar mark is the only fixed branding.
 function layout(cafe: CafeInfo | null, body: string, cardClass = "card"): string {
-  const title = cafe ? esc(cafe.nom) : "Athar";
+  const title = cafe ? escapeHtml(cafe.nom) : "Athar";
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -92,8 +105,8 @@ function layout(cafe: CafeInfo | null, body: string, cardClass = "card"): string
 </head>
 <body><main>
 <div class="top">${ATHAR_LOGO}<span>Athar</span></div>
-<div class="${cardClass}">
-${cafe ? `${logo(cafe)}<h1>${esc(cafe.nom)}</h1>` : ""}
+<div class="${escapeHtml(cardClass)}">
+${cafe ? `${logo(cafe)}<h1 dir="auto">${escapeHtml(cafe.nom)}</h1>` : ""}
 ${body}
 </div>
 </main></body>
@@ -111,12 +124,12 @@ function progressRing(count: number, seuil: number): string {
   const filled = (circumference * ratio).toFixed(2);
   const arc =
     ratio > 0
-      ? `<circle cx="80" cy="80" r="${r}" fill="none" stroke="#ED5C45" stroke-width="12" stroke-linecap="round" stroke-dasharray="${filled} ${circumference.toFixed(2)}" transform="rotate(-90 80 80)"/>`
+      ? `<circle cx="80" cy="80" r="${r}" fill="none" stroke="#ED5C45" stroke-width="12" stroke-linecap="round" stroke-dasharray="${escapeHtml(filled)} ${escapeHtml(circumference.toFixed(2))}" transform="rotate(-90 80 80)"/>`
       : "";
-  return `<svg class="ring" viewBox="0 0 160 160" width="168" height="168" role="img" aria-label="${esc(count)} tampons sur ${esc(seuil)}">
+  return `<svg class="ring" dir="ltr" viewBox="0 0 160 160" width="168" height="168" role="img" aria-label="${escapeHtml(count)} tampons sur ${escapeHtml(seuil)}">
 <circle cx="80" cy="80" r="${r}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="12"/>
 ${arc}
-<text x="80" y="86" text-anchor="middle"><tspan class="n">${esc(count)}</tspan><tspan class="of" dx="2">/${esc(seuil)}</tspan></text>
+<text x="80" y="86" text-anchor="middle"><tspan class="n">${escapeHtml(count)}</tspan><tspan class="of" dx="2">/${escapeHtml(seuil)}</tspan></text>
 </svg>`;
 }
 
@@ -130,16 +143,26 @@ function rewardBlock(
   recompenseLabel: string,
   error?: string,
 ): string {
-  const err = error ? `<p class="err">${esc(error)}</p>` : "";
+  const err = error ? `<p class="err">${escapeHtml(error)}</p>` : "";
   // Reward text comes from the café (recompense_label), never hard-coded.
   return `<p class="big">🎁 Récompense prête</p>
-<p class="count prize">${esc(recompenseLabel)}</p>
-<p class="derja">Warri el écran lel caissier bech ycheddlek el cadeau.</p>
+<p class="count prize" dir="auto">${escapeHtml(recompenseLabel)}</p>
+<p class="derja" dir="auto">Warri el écran lel caissier bech ycheddlek el cadeau.</p>
 ${err}
 <form method="post" action="/s/${encodeURIComponent(token)}/redeem">
-<input type="password" name="pin" inputmode="numeric" autocomplete="off" placeholder="PIN du jour" required>
+<input type="password" name="pin" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="PIN du jour" required>
 <button type="submit">Valider la récompense</button>
 </form>`;
+}
+
+/** Remaining visits copy shown below the progress ring before the threshold. */
+function remainingBlock(count: number, seuil: number): string {
+  const remaining = Math.max(seuil - count, 0);
+  if (remaining <= 0) return "";
+  const frUnit = remaining > 1 ? "visites" : "visite";
+  const derjaUnit = remaining > 1 ? "zyarat" : "zyara";
+  return `<p class="left">Encore ${escapeHtml(remaining)} ${frUnit}</p>
+<p class="derja" dir="auto">Mazel ${escapeHtml(remaining)} ${derjaUnit}</p>`;
 }
 
 /** Stamp granted: "+1 tampon", the X/seuil ring, and the reward if reached. */
@@ -150,13 +173,7 @@ export function successView(
   seuil: number,
   recompenseLabel: string,
 ): string {
-  const remaining = Math.max(seuil - count, 0);
-  // "Encore N visites" until the threshold; the reward card takes over after.
-  const left =
-    remaining > 0
-      ? `<p class="left">Encore ${remaining} visite${remaining > 1 ? "s" : ""}</p>
-<p class="derja">Mazel ${remaining} ${remaining > 1 ? "zyarat" : "zyara"}</p>`
-      : "";
+  const left = remainingBlock(count, seuil);
   // Threshold reached: the reward gets its own coral-tinted card, and the
   // footer links move below it (outside any card).
   const reward =
@@ -168,7 +185,35 @@ export function successView(
     `<p class="big"><span class="plus">+1</span> tampon</p>
 ${progressRing(count, seuil)}
 ${left}
-<p class="derja">Ya3tik essa7a !</p>
+<p class="derja" dir="auto">Ya3tik essa7a !</p>
+${reward}
+${deleteLink(token)}`,
+  );
+}
+
+/**
+ * Re-scan of an already-used QR by the SAME verified customer (HTTP 409).
+ * No new stamp is added, but the customer sees their live progress and can
+ * still show the reward PIN screen to the cashier if they reached the goal.
+ */
+export function alreadyUsedCardView(
+  cafe: CafeInfo,
+  token: string,
+  count: number,
+  seuil: number,
+  recompenseLabel: string,
+): string {
+  const left = remainingBlock(count, seuil);
+  const reward =
+    count >= seuil
+      ? `</div><div class="card reward">${rewardBlock(token, recompenseLabel)}</div><div class="links">`
+      : "";
+  return layout(
+    cafe,
+    `<p class="badge">QR code déjà utilisé</p>
+<p class="derja" dir="auto">El QR hedha ste3meltou deja — voici votre carte actuelle.</p>
+${progressRing(count, seuil)}
+${left}
 ${reward}
 ${deleteLink(token)}`,
   );
@@ -187,8 +232,8 @@ export function confirmDeleteView(cafe: CafeInfo, token: string, maskedPhone: st
   return layout(
     cafe,
     `<p><strong>Supprimer mes données ?</strong></p>
-<p>Votre numéro ${esc(maskedPhone)}, vos tampons et vos récompenses chez ${esc(cafe.nom)} seront effacés définitivement.</p>
-<p class="derja">Noumrou mte3ek, el tampons w el cadeaux lkol bech yetna77aw nehai.</p>
+<p>Votre numéro <span dir="ltr">${escapeHtml(maskedPhone)}</span>, vos tampons et vos récompenses chez <span dir="auto">${escapeHtml(cafe.nom)}</span> seront effacés définitivement.</p>
+<p class="derja" dir="auto">Noumrou mte3ek, el tampons w el cadeaux lkol bech yetna77aw nehai.</p>
 <form method="post" action="/s/${encodeURIComponent(token)}/supprimer">
 <button type="submit" class="danger">Oui, tout supprimer</button>
 </form>
@@ -201,8 +246,8 @@ export function deletedView(cafe: CafeInfo): string {
   return layout(
     cafe,
     `<p class="big">Données supprimées</p>
-<p>Votre numéro et votre carte de fidélité chez ${esc(cafe.nom)} ont été effacés.</p>
-<p class="derja">Fassa5na noumrou mte3ek w el carte mte3ek.</p>`,
+<p>Votre numéro et votre carte de fidélité chez <span dir="auto">${escapeHtml(cafe.nom)}</span> ont été effacés.</p>
+<p class="derja" dir="auto">Fassa5na noumrou mte3ek w el carte mte3ek.</p>`,
   );
 }
 
@@ -218,19 +263,19 @@ export function privacyView(): string {
 
 <h2>Ce que nous gardons</h2>
 <p>Uniquement votre <strong>numéro de téléphone</strong>, avec la date de votre accord, et la date de chaque tampon et de chaque récompense liés à ce numéro. Pas de nom, pas d'e-mail, pas de localisation.</p>
-<p class="derja">Nched ken noumrou mte3ek, w wa9tech 5dhit kol tampon w kol cadeau. Ma nched la esmek, la email, la win ta9ra.</p>
+<p class="derja" dir="auto">Nched ken noumrou mte3ek, w wa9tech 5dhit kol tampon w kol cadeau. Ma nched la esmek, la email, la win ta9ra.</p>
 
 <h2>Pourquoi</h2>
 <p>Seulement pour votre carte de fidélité dans le café où vous avez scanné le QR code : compter vos tampons, une fois par jour au maximum, et vous offrir la récompense. Votre numéro n'est jamais vendu, jamais partagé, et jamais utilisé pour de la publicité ou des SMS.</p>
-<p class="derja">Ken bech na3arfou 9addech 3andek men tampon fel café w na3tiwek el cadeau. Ma nbi3ouh l 7atta 7ad w ma nab3thoulek 7atta pub.</p>
+<p class="derja" dir="auto">Ken bech na3arfou 9addech 3andek men tampon fel café w na3tiwek el cadeau. Ma nbi3ouh l 7atta 7ad w ma nab3thoulek 7atta pub.</p>
 
 <h2>Combien de temps</h2>
 <p>Tant que vous utilisez la carte, ou jusqu'à ce que vous demandiez la suppression.</p>
-<p class="derja">9add ma testa3mel el carte, wala 7atta tetlob na7iwh.</p>
+<p class="derja" dir="auto">9add ma testa3mel el carte, wala 7atta tetlob na7iwh.</p>
 
 <h2>Supprimer vos données</h2>
 <p>Après un scan, sur la page de votre tampon, touchez <strong>« Supprimer mes données »</strong> puis confirmez : votre numéro, vos tampons et vos récompenses sont effacés immédiatement. Vous pouvez aussi le demander directement au café.</p>
-<p class="derja">Ba3d ma tscanni, fel page mta3 el tampon, enzel 3la « Supprimer mes données » w akked : kol chay yetfassa5 fel wa9t. Tnajjem zeda to5rob lel café w tetlob.</p>
+<p class="derja" dir="auto">Ba3d ma tscanni, fel page mta3 el tampon, enzel 3la « Supprimer mes données » w akked : kol chay yetfassa5 fel wa9t. Tnajjem zeda to5rob lel café w tetlob.</p>
 <p>Un QR code déjà utilisé reste utilisé après la suppression.</p>
 </div>`,
   );
@@ -251,9 +296,9 @@ export function redeemedView(cafe: CafeInfo, recompenseLabel: string, seuil: num
   return layout(
     cafe,
     `<p class="big">Bon appétit !</p>
-<p>${esc(recompenseLabel)} — récompense validée.</p>
+<p><span dir="auto">${escapeHtml(recompenseLabel)}</span> — récompense validée.</p>
 ${progressRing(0, seuil)}
-<p class="derja">Sa77a ! El carte rja3et men jdid.</p>`,
+<p class="derja" dir="auto">Sa77a ! El carte rja3et men jdid.</p>`,
   );
 }
 
@@ -263,16 +308,16 @@ export function formView(
   token: string,
   opts: { phone?: string; error?: string } = {},
 ): string {
-  const error = opts.error ? `<p class="err">${esc(opts.error)}</p>` : "";
+  const error = opts.error ? `<p class="err">${escapeHtml(opts.error)}</p>` : "";
   // autofocus + inputmode="tel": the numeric keypad opens straight away.
   return layout(
     cafe,
-    `<p>Entrez votre numéro pour recevoir votre tampon.<br><span class="derja">Ekteb noumrou mte3ek bech te5ou tampon.</span></p>
+    `<p>Entrez votre numéro pour recevoir votre tampon.<br><span class="derja" dir="auto">Ekteb noumrou mte3ek bech te5ou tampon.</span></p>
 ${error}
 <form method="post" action="/s/${encodeURIComponent(token)}">
-<input type="tel" name="telephone" inputmode="tel" autocomplete="tel" placeholder="22 123 456" required autofocus value="${esc(opts.phone ?? "")}">
+<input type="tel" name="telephone" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="22 123 456" required autofocus value="${escapeHtml(opts.phone ?? "")}">
 <label><input type="checkbox" name="consentement" value="1" required>
-<span>J'accepte que ${esc(cafe.nom)} conserve mon numéro uniquement pour ma carte de fidélité.</span></label>
+<span>J'accepte que <span dir="auto">${escapeHtml(cafe.nom)}</span> conserve mon numéro uniquement pour ma carte de fidélité.</span></label>
 <button type="submit">Valider</button>
 </form>
 <p class="small"><a href="/confidentialite">Confidentialité — ce que nous gardons et comment le supprimer</a></p>`,
@@ -290,12 +335,15 @@ export function errorView(cafe: CafeInfo | null, ref: string): string {
     cafe,
     `<p class="big">Oups, un souci technique</p>
 <p>Rien n'a été perdu. Réessayez dans un instant en scannant à nouveau le QR code.</p>
-<p class="derja">Famma mochkla sghira, 3awed scanni el QR ba3d chwaya.</p>
-<p class="small">Réf. ${esc(ref)}</p>`,
+<p class="derja" dir="auto">Famma mochkla sghira, 3awed scanni el QR ba3d chwaya.</p>
+<p class="small" dir="ltr">Réf. ${escapeHtml(ref)}</p>`,
   );
 }
 
 /** Generic message page (409 already used, daily limit, unknown token...). */
 export function messageView(cafe: CafeInfo | null, fr: string, derja: string): string {
-  return layout(cafe, `<p class="big">${esc(fr)}</p><p class="derja">${esc(derja)}</p>`);
+  return layout(
+    cafe,
+    `<p class="big">${escapeHtml(fr)}</p><p class="derja" dir="auto">${escapeHtml(derja)}</p>`,
+  );
 }

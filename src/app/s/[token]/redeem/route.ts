@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 
+import { isSameOrigin } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { html, serverError, TOKEN_RE, type CafeInfo } from "../shared";
@@ -58,6 +59,9 @@ export async function POST(
   const unknown = () =>
     html(messageView(null, "QR code inconnu", "El QR hedha mouch mawjoud."), 404);
   if (!TOKEN_RE.test(token)) return unknown();
+  if (!isSameOrigin(request)) {
+    return html(messageView(null, "Requête refusée", "Famma mochkla."), 403);
+  }
 
   // Kept outside the try so a later failure can still show café branding.
   let brand: CafeInfo | null = null;

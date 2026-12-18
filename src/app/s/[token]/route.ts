@@ -1,17 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { normalizeTunisianPhone } from "@/lib/phone";
+import { isSameOrigin } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import {
   html,
-  PHONE_COOKIE,
-  phoneCookieOptions,
+  readSignedPhone,
   serverError,
   TOKEN_RE,
+  writeSignedPhone,
   type CafeInfo,
 } from "./shared";
-import { formView, messageView, successView } from "./views";
+import { alreadyUsedCardView, formView, messageView, successView } from "./views";
 
 // No segment config needed: with cacheComponents a handler that reads the
 // request (params, cookies) always runs per request, never prerendered.
@@ -37,6 +38,18 @@ type ScanResult =
         | "consent_required"
         | "invalid_phone";
     };
+
+// Shape returned by the public.token_rescan_state() SQL function.
+type RescanResult =
+  | {
+      status: "same_customer";
+      cafe_nom: string;
+      cafe_logo_url: string | null;
+      recompense_label: string;
+      seuil_tampons: number;
+      count: number;
+    }
+  | { status: "other" };
 
 // Standard responses reused by GET and POST.
 const notFound = () =>
@@ -87,6 +100,19 @@ async function grant(token: string, phone: string, consent: boolean): Promise<Sc
   return data as ScanResult;
 }
 
+/**
+ * Checks whether an already-used token belongs to the customer authenticated
+ * by the signed phone cookie, and returns their current progress if so.
+ */
+async function loadRescanState(token: string, phone: string): Promise<RescanResult> {
+  const { data, error } = await getSupabaseAdmin().rpc("token_rescan_state", {
+    p_token: token,
+    p_telephone: phone,
+  });
+  if (error) throw error;
+  return data as RescanResult;
+}
+
 /** Turns a scan_token() result into the HTTP response. */
 function respond(
   result: ScanResult,
@@ -123,7 +149,7 @@ function respond(
       return res;
     }
     case "consent_required":
-      // Known phone (cookie) but first visit at this café: ask for consent.
+      // Known phone (signed cookie) but first visit at this café: ask for consent.
       return html(formView(cafe, token, { phone }), 200);
     case "invalid_phone":
       return html(formView(cafe, token, { error: "Numéro invalide." }), 400);
@@ -137,13 +163,14 @@ function respond(
   }
 }
 
-// Stores the normalised phone in an httpOnly cookie (not readable by JS).
+// Stores the normalised phone in an httpOnly HMAC-signed cookie.
 function rememberPhone(res: NextResponse, phone: string) {
-  res.cookies.set(PHONE_COOKIE, phone, phoneCookieOptions(ONE_YEAR_S));
+  writeSignedPhone(res, phone, ONE_YEAR_S);
 }
 
 /**
- * QR scan. Used token -> 409. Known phone in cookie -> stamp right away.
+ * QR scan. Used token -> 409 (with current card/reward shown if re-scanned by
+ * the same verified customer). Valid signed cookie -> stamp right away.
  * Otherwise -> phone form (nothing is written until the form is submitted).
  */
 export async function GET(request: NextRequest, { params }: RouteContext<"/s/[token]">) {
@@ -156,12 +183,33 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/s/[to
     const found = await loadToken(token);
     if (!found) return notFound();
     cafe = found.cafe;
-    // Single-use: any re-scan of a granted token is refused with 409.
-    if (found.usedAt !== null) return alreadyUsed(found.cafe);
-    if (!found.actif) return cafeInactive(found.cafe);
 
-    // Returning customer: the cookie holds the phone, re-validated here.
-    const phone = normalizeTunisianPhone(request.cookies.get(PHONE_COOKIE)?.value);
+    // Returning customer: the cookie must carry a valid server HMAC signature.
+    const phone = readSignedPhone(request);
+
+    // Single-use invariant: any re-scan of a granted token returns HTTP 409
+    // and never grants a stamp. If the same verified customer re-scans their
+    // own QR, show their live card (and reward PIN form if eligible).
+    if (found.usedAt !== null) {
+      if (found.actif && phone) {
+        const rescan = await loadRescanState(token, phone);
+        if (rescan.status === "same_customer") {
+          return html(
+            alreadyUsedCardView(
+              { nom: rescan.cafe_nom, logoUrl: rescan.cafe_logo_url },
+              token,
+              rescan.count,
+              rescan.seuil_tampons,
+              rescan.recompense_label,
+            ),
+            409,
+          );
+        }
+      }
+      return alreadyUsed(found.cafe);
+    }
+
+    if (!found.actif) return cafeInactive(found.cafe);
     if (!phone) return html(formView(found.cafe, token), 200);
 
     // No consent flag on GET: an existing customer already gave it;
@@ -176,6 +224,10 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/s/[to
 export async function POST(request: NextRequest, { params }: RouteContext<"/s/[token]">) {
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return notFound();
+
+  if (!isSameOrigin(request)) {
+    return html(messageView(null, "Requête refusée", "Famma mochkla."), 403);
+  }
 
   let cafe: CafeInfo | null = null;
   try {

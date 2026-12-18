@@ -1,25 +1,20 @@
-// Server-only: the signing key is derived from the service-role key.
+// Server-only: signs owner dashboard sessions using the dedicated SESSION_SECRET.
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+
+import { deriveSigningKey } from "./session-secret";
 
 // Owner session cookie, scoped to the dashboard pages only.
 export const SESSION_COOKIE = "athar_owner";
 export const SESSION_TTL_S = 60 * 60 * 12; // 12 h: one working day.
 
-/**
- * Signing key for owner sessions. Derived from the service-role secret with
- * a fixed label, so no extra secret has to be provisioned; rotating the
- * service-role key also invalidates every owner session.
- */
-function signingKey(): Buffer {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set.");
-  return createHmac("sha256", secret).update("athar:owner-session:v1").digest();
-}
+const PURPOSE = "athar:owner-session:v1";
 
 function sign(payload: string): string {
-  return createHmac("sha256", signingKey()).update(payload).digest("base64url");
+  return createHmac("sha256", deriveSigningKey(PURPOSE))
+    .update(payload)
+    .digest("base64url");
 }
 
 /** Cookie value "<cafeId>.<expiresAtEpochS>.<signature>". */

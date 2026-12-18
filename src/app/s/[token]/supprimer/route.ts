@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 
-import { normalizeTunisianPhone } from "@/lib/phone";
 import { isSameOrigin } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -8,6 +7,7 @@ import {
   html,
   PHONE_COOKIE,
   phoneCookieOptions,
+  readSignedPhone,
   serverError,
   TOKEN_RE,
   type CafeInfo,
@@ -63,7 +63,7 @@ async function resolve(
   // Token never granted a stamp, or its customer was already deleted.
   if (!data.used_by || !cafe) return { kind: "none" as const, cafe };
 
-  const phone = normalizeTunisianPhone(request.cookies.get(PHONE_COOKIE)?.value);
+  const phone = readSignedPhone(request);
   if (!phone) return { kind: "forbidden" as const, cafe };
 
   const { data: customer, error: custErr } = await db
