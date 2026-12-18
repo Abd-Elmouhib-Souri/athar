@@ -36,7 +36,11 @@ export function html(body: string, status: number): NextResponse {
       // Personal result page: no shared or browser cache.
       "Cache-Control": "no-store",
       // The token is in the URL: never leak it to third parties (logo host).
-      "Referrer-Policy": "no-referrer",
+      // "same-origin" sends no Referer to other sites, but unlike
+      // "no-referrer" it keeps the real Origin on our own form POSTs
+      // ("no-referrer" makes browsers send Origin: null, which the CSRF
+      // check must refuse).
+      "Referrer-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
     },
   });

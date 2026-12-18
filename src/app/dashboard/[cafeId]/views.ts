@@ -41,7 +41,10 @@ export function html(body: string, status = 200): NextResponse {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
+      // No Referer to other sites, but the real Origin on our own form
+      // POSTs ("no-referrer" would make browsers send Origin: null and the
+      // login/settings CSRF check would refuse every submit).
+      "Referrer-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
       // The dashboard must never be framed by another site (clickjacking).
       "X-Frame-Options": "DENY",
