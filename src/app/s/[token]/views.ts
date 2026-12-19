@@ -87,18 +87,45 @@ a{color:var(--cream)}
 .legal h1{font-size:1.4rem;margin-bottom:4px}
 .legal h2{font-size:1rem;margin:20px 0 6px;color:var(--coral)}
 .legal p{margin:6px 0}
+.lead{font-size:1rem;margin:8px 0 16px;color:var(--cream)}
+.steps{list-style:none;padding:0;margin:18px 0 10px;text-align:left;display:grid;gap:10px}
+.step{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(14,22,32,.45);border:1px solid var(--line)}
+.step-num{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.9rem;color:var(--navy);background:var(--coral)}
+.step-title{display:block;font-weight:700;color:var(--cream);margin-bottom:2px}
+.step-desc{display:block;font-size:.88rem;color:var(--muted)}
 `;
+
+type LayoutOptions = {
+  cardClass?: string;
+  title?: string;
+  description?: string;
+  indexable?: boolean;
+};
 
 // Shared page shell. The café name and logo are always dynamic (cafe.nom,
 // cafe.logo_url); the Athar mark is the only fixed branding.
-function layout(cafe: CafeInfo | null, body: string, cardClass = "card"): string {
-  const title = cafe ? escapeHtml(cafe.nom) : "Athar";
+function layout(
+  cafe: CafeInfo | null,
+  body: string,
+  options: string | LayoutOptions = "card",
+): string {
+  const opts: LayoutOptions =
+    typeof options === "string" ? { cardClass: options } : options;
+  const cardClass = opts.cardClass ?? "card";
+  const title = opts.title
+    ? escapeHtml(opts.title)
+    : cafe
+      ? escapeHtml(cafe.nom)
+      : "Athar";
+  const robotsMeta = opts.indexable ? "" : `\n<meta name="robots" content="noindex">`;
+  const descMeta = opts.description
+    ? `\n<meta name="description" content="${escapeHtml(opts.description)}">`
+    : "";
   return `<!DOCTYPE html>
 <html lang="fr" dir="ltr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">${robotsMeta}${descMeta}
 <meta name="theme-color" content="#0E1620">
 <title>${title}</title>
 <style>${STYLE}</style>
@@ -252,6 +279,31 @@ export function deletedView(cafe: CafeInfo): string {
 }
 
 /**
+ * Public showcase page (GET /): concise overview of Athar with zero client JS,
+ * matching the customer scan & privacy visual identity.
+ */
+export function homeView(): string {
+  return layout(
+    null,
+    `<h1>Votre carte de fidélité, sans application</h1>
+<p class="lead">Athar permet aux cafés d'offrir une carte de fidélité simple par QR code, directement sur votre téléphone.</p>
+<ol class="steps">
+<li class="step"><span class="step-num" dir="ltr">1</span><span><strong class="step-title">Scanner</strong><span class="step-desc">Scannez le QR code imprimé sur votre coloriage.</span></span></li>
+<li class="step"><span class="step-num" dir="ltr">2</span><span><strong class="step-title">Cumuler</strong><span class="step-desc">Recevez un tampon par visite, sans compte ni téléchargement.</span></span></li>
+<li class="step"><span class="step-num" dir="ltr">3</span><span><strong class="step-title">Profiter</strong><span class="step-desc">Montrez votre écran au caissier dès que votre carte est prête.</span></span></li>
+</ol>
+<p class="derja" dir="auto">Scanni, lamm tampons w 5oudh cadeauk — blech application.</p>
+<p class="small"><a href="/confidentialite">Confidentialité — ce que nous gardons et comment le supprimer</a></p>`,
+    {
+      title: "Athar — Carte de fidélité pour cafés",
+      description:
+        "Carte de fidélité sans application pour cafés : scannez, cumulez vos tampons et profitez de votre récompense.",
+      indexable: true,
+    },
+  );
+}
+
+/**
  * Privacy notice (FR + Tunisian derja). Generic: it applies to every café
  * using the service, so no café name is hard-coded here.
  */
@@ -263,7 +315,7 @@ export function privacyView(): string {
 
 <h2>Ce que nous gardons</h2>
 <p>Uniquement votre <strong>numéro de téléphone</strong>, avec la date de votre accord, et la date de chaque tampon et de chaque récompense liés à ce numéro. Pas de nom, pas d'e-mail, pas de localisation.</p>
-<p class="derja" dir="auto">Nched ken noumrou mte3ek, w wa9tech 5dhit kol tampon w kol cadeau. Ma nched la esmek, la email, la win ta9ra.</p>
+<p class="derja" dir="auto">Nched ken noumrou mte3ek, w wa9tech 5dhit kol tampon w kol cadeau. Ma nched la esmek, la email, la blassetek.</p>
 
 <h2>Pourquoi</h2>
 <p>Seulement pour votre carte de fidélité dans le café où vous avez scanné le QR code : compter vos tampons, une fois par jour au maximum, et vous offrir la récompense. Votre numéro n'est jamais vendu, jamais partagé, et jamais utilisé pour de la publicité ou des SMS.</p>
@@ -275,7 +327,7 @@ export function privacyView(): string {
 
 <h2>Supprimer vos données</h2>
 <p>Après un scan, sur la page de votre tampon, touchez <strong>« Supprimer mes données »</strong> puis confirmez : votre numéro, vos tampons et vos récompenses sont effacés immédiatement. Vous pouvez aussi le demander directement au café.</p>
-<p class="derja" dir="auto">Ba3d ma tscanni, fel page mta3 el tampon, enzel 3la « Supprimer mes données » w akked : kol chay yetfassa5 fel wa9t. Tnajjem zeda to5rob lel café w tetlob.</p>
+<p class="derja" dir="auto">Ba3d ma tscanni, fel page mta3 el tampon, enzel 3la « Supprimer mes données » w akked : kol chay yetfassa5 fel wa9t. Tnajjem zeda ta7ki m3a el café w tetlob.</p>
 <p>Un QR code déjà utilisé reste utilisé après la suppression.</p>
 </div>`,
   );

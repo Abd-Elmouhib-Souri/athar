@@ -1,0 +1,3 @@
+# Keep shell scripts in LF across Windows, macOS, and Linux so Git Bash
+# never fails on CRLF line endings after checkout.
+*.sh text eol=lf
