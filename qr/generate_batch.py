@@ -11,6 +11,8 @@ For one café:
 Usage:
   python qr/generate_batch.py --cafe-id <uuid> --count 50 \
       --template coloring_A4.pdf --base-url https://athar.tn --out batch.pdf
+  python qr/generate_batch.py --order-id <uuid> \
+      --template coloring_A4.pdf --base-url https://athar.tn --out batch.pdf
 
 Supabase credentials are read from .env.local (server-side service-role key).
 """
@@ -372,6 +374,22 @@ class Supabase:
         )
         return rows if isinstance(rows, list) else []
 
+    def get_order(self, order_id: str) -> dict | None:
+        """Fetch pack order details via the server-only admin_get_order RPC."""
+        resp = self.request("POST", "/rpc/admin_get_order", {"p_order_id": order_id})
+        if isinstance(resp, dict) and resp.get("status") == "ok":
+            return resp.get("order")
+        return None
+
+    def attach_batch_to_order(self, order_id: str, batch_id: str) -> dict:
+        """Attach the generated batch_id to the pack order and mark it ready."""
+        resp = self.request(
+            "POST",
+            "/rpc/admin_attach_batch_to_order",
+            {"p_order_id": order_id, "p_batch_id": batch_id},
+        )
+        return resp if isinstance(resp, dict) else {"status": "error"}
+
 
 def rollback_batch(db: Supabase, batch_id: str, cause: Exception) -> None:
     """Delete inserted unused tokens when finalising the PDF fails."""
@@ -473,11 +491,21 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description="Generate a batch of QR coloring pages.")
     parser.add_argument(
+        "--order-id",
+        default=None,
+        help="pack_orders.id (uuid); resolves cafe_id & quantity and attaches batch_id",
+    )
+    parser.add_argument(
         "--cafe-id",
         default=None,
-        help="cafes.id (uuid; required unless --dry-run is set)",
+        help="cafes.id (uuid; required unless --dry-run or --order-id is set)",
     )
-    parser.add_argument("--count", required=True, type=int, help="number of tokens/pages")
+    parser.add_argument(
+        "--count",
+        default=None,
+        type=int,
+        help="number of tokens/pages (required unless --order-id is set)",
+    )
     parser.add_argument("--template", required=True, type=Path, help="coloring PDF (A4 or A5)")
     parser.add_argument(
         "--base-url",
@@ -500,12 +528,20 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     # Validate inputs before touching the database.
-    if args.cafe_id is not None and not UUID_RE.match(args.cafe_id):
-        parser.error("--cafe-id must be a uuid")
-    if not args.dry_run and not args.cafe_id:
-        parser.error("--cafe-id is required unless --dry-run is set")
-    if not 1 <= args.count <= MAX_COUNT:
-        parser.error(f"--count must be between 1 and {MAX_COUNT}")
+    if args.order_id is not None:
+        if not UUID_RE.match(args.order_id):
+            parser.error("--order-id must be a uuid")
+        if args.dry_run:
+            parser.error("--order-id cannot be combined with --dry-run")
+        if args.cafe_id is not None or args.count is not None:
+            parser.error("--order-id already determines --cafe-id and --count")
+    else:
+        if args.cafe_id is not None and not UUID_RE.match(args.cafe_id):
+            parser.error("--cafe-id must be a uuid")
+        if not args.dry_run and not args.cafe_id:
+            parser.error("--cafe-id is required unless --dry-run or --order-id is set")
+        if args.count is None or not 1 <= args.count <= MAX_COUNT:
+            parser.error(f"--count must be between 1 and {MAX_COUNT}")
     if not args.template.is_file():
         parser.error(f"template not found: {args.template}")
 
@@ -524,6 +560,8 @@ def main(argv: list[str] | None = None) -> int:
     box = args.box or FORMATS[fmt][1]
 
     db: Supabase | None = None
+    cafe_id: str | None = args.cafe_id
+    count: int = args.count or 0
     cafe_label = args.cafe_id or "dry-run"
     if not args.dry_run:
         supabase_url = env.get("NEXT_PUBLIC_SUPABASE_URL")
@@ -532,24 +570,46 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing.")
         db = Supabase(supabase_url, service_key)
 
-        # Never print QR codes for a café that does not exist or is disabled.
-        assert args.cafe_id is not None
-        cafe = db.get_cafe(args.cafe_id)
-        if cafe is None:
-            raise SystemExit(f"No café with id {args.cafe_id}.")
-        if not cafe["actif"]:
-            raise SystemExit(f"Café {cafe['nom']!r} is inactive.")
-        cafe_label = cafe["nom"]
+        if args.order_id is not None:
+            order = db.get_order(args.order_id)
+            if order is None:
+                raise SystemExit(f"No pack order with id {args.order_id}.")
+            if order.get("batch_id") is not None:
+                raise SystemExit(
+                    f"Order {args.order_id} already has batch_id {order['batch_id']}; "
+                    "refusing duplicate generation."
+                )
+            if order.get("status") not in ("pending", "in_progress"):
+                raise SystemExit(
+                    f"Order {args.order_id} has status {order.get('status')!r}; "
+                    "expected 'pending' or 'in_progress'."
+                )
+            if not order.get("cafe_actif", True):
+                raise SystemExit(f"Café {order.get('snapshot_cafe_name')!r} is inactive.")
+            cafe_id = str(order["cafe_id"])
+            count = int(order["quantity"])
+            if not 1 <= count <= MAX_COUNT:
+                raise SystemExit(f"Order quantity {count} out of allowed range 1..{MAX_COUNT}.")
+            cafe_label = str(order.get("snapshot_cafe_name") or cafe_id)
+        else:
+            # Never print QR codes for a café that does not exist or is disabled.
+            assert cafe_id is not None
+            cafe = db.get_cafe(cafe_id)
+            if cafe is None:
+                raise SystemExit(f"No café with id {cafe_id}.")
+            if not cafe["actif"]:
+                raise SystemExit(f"Café {cafe['nom']!r} is inactive.")
+            cafe_label = cafe["nom"]
 
-    cafe_tag = args.cafe_id[:8] if args.cafe_id else "dryrun"
+    cafe_tag = cafe_id[:8] if cafe_id else "dryrun"
     out = args.out or Path(
         f"batch_{cafe_tag}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
     )
 
     batch_id, tokens, metrics, verify_mode = create_and_commit_batch(
         db=db,
-        cafe_id=args.cafe_id,
-        count=args.count,
+        cafe_id=cafe_id,
+        count=count,
         base_url=base_url,
         template_bytes=template_bytes,
         box=box,
@@ -558,6 +618,15 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
     )
 
+    if args.order_id is not None:
+        assert db is not None
+        attach = db.attach_batch_to_order(args.order_id, batch_id)
+        if attach.get("status") != "ok":
+            raise SystemExit(
+                f"Batch {batch_id} was generated and saved to {out}, "
+                f"but attaching to order {args.order_id} failed: {attach}"
+            )
+
     elapsed = time.perf_counter() - started
     sample = ", ".join(mask_token(t) for t in tokens[:5])
     if len(tokens) > 5:
@@ -565,6 +634,8 @@ def main(argv: list[str] | None = None) -> int:
 
     mode = "dry-run" if args.dry_run else "live"
     print(f"Mode: {mode} | Batch ID: {batch_id}")
+    if args.order_id is not None:
+        print(f"Order ID: {args.order_id} | Status: ready")
     print(f"Café: {cafe_label} | Format: {fmt} | Box: x={box.x}mm y={box.y}mm size={box.size}mm")
     print(
         f"QR: v{metrics.version} EC-{metrics.error} "
