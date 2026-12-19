@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { ORDER_STATUS_LABELS, PACK_THEME_LABELS } from "@/lib/phone";
 import { logServerError } from "@/lib/server-error";
 
 // Server-rendered HTML for the owner dashboard: no client JS, so it stays
@@ -12,6 +13,22 @@ export type Cafe = {
   recompense_label: string;
   seuil_tampons: number;
   pin_du_jour: string | null;
+  telephone: string | null;
+};
+
+export type CafeOrder = {
+  id: string;
+  pack_theme: string;
+  pack_format: string;
+  quantity: number;
+  notes: string | null;
+  snapshot_cafe_name: string;
+  snapshot_reward: string;
+  snapshot_threshold: number;
+  status: string;
+  batch_id: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type Stats = {
@@ -102,10 +119,20 @@ svg .hit:hover+.bar,svg .hit:focus+.bar{opacity:.75}
 table{border-collapse:collapse;font-size:.85rem;margin-top:8px}
 td,th{padding:2px 10px;text-align:right}
 label{display:block;margin:10px 0 4px;font-size:.9rem}
-input{font-size:1rem;padding:10px;width:100%;box-sizing:border-box;border:1px solid var(--grid);border-radius:8px;background:var(--surface);color:var(--ink)}
-button{font-size:1rem;padding:10px 16px;border:0;border-radius:8px;background:var(--ink);color:var(--surface);margin-top:12px}
-.err{color:var(--err)}.okmsg{color:var(--ok)}
+input,select,textarea{font-size:1rem;padding:10px;width:100%;box-sizing:border-box;border:1px solid var(--grid);border-radius:8px;background:var(--surface);color:var(--ink);font-family:inherit}
+button{font-size:1rem;padding:10px 16px;border:0;border-radius:8px;background:var(--ink);color:var(--surface);margin-top:12px;cursor:pointer}
+.err{color:var(--err);font-weight:600}.okmsg{color:var(--ok);font-weight:600}
 form.inline{display:inline}
+.recap{border:1px solid var(--grid);border-radius:10px;padding:12px;margin:10px 0 12px;font-size:.9rem}
+.recap p{margin:4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.order-list{display:grid;gap:10px;margin-top:12px}
+.order-item{border:1px solid var(--grid);border-radius:10px;padding:12px;font-size:.9rem}
+.order-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.78rem;font-weight:700;border:1px solid var(--grid)}
+.badge.pending,.badge.in_progress{color:var(--bar);border-color:var(--bar)}
+.badge.ready,.badge.delivered{color:var(--ok);border-color:var(--ok)}
+.badge.cancelled{color:var(--err);border-color:var(--err)}
 `;
 
 function layout(title: string, body: string): string {
@@ -242,11 +269,42 @@ function dayLabel(iso: string): string {
   return `${d}/${m}`;
 }
 
-/** Full dashboard: stats, today's PIN, and the settings form. */
+function formatOrderDate(iso: string): string {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
+}
+
+function renderOrderHistory(orders: CafeOrder[]): string {
+  if (orders.length === 0) {
+    return `<p class="muted">Aucune commande de paquet envoyée pour le moment.</p>`;
+  }
+  return `<div class="order-list">${orders
+    .map((o) => {
+      const themeLabel = PACK_THEME_LABELS[o.pack_theme] ?? o.pack_theme;
+      const statusLabel = ORDER_STATUS_LABELS[o.status] ?? o.status;
+      const statusClass = /^[a-z_]+$/.test(o.status) ? o.status : "pending";
+      const notesHtml = o.notes
+        ? `<p class="muted" dir="auto">Notes : ${escapeHtml(o.notes)}</p>`
+        : "";
+      return `<article class="order-item">
+<div class="order-top">
+<strong dir="ltr">${escapeHtml(o.quantity)} dessins · ${escapeHtml(themeLabel)} · ${escapeHtml(o.pack_format)}</strong>
+<span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>
+</div>
+<p class="muted">Impression : <span dir="auto">${escapeHtml(o.snapshot_cafe_name)}</span> · <span dir="auto">${escapeHtml(o.snapshot_reward)}</span> (<span dir="ltr">${escapeHtml(o.snapshot_threshold)}</span> tampons) · <span dir="ltr">${escapeHtml(formatOrderDate(o.created_at))}</span></p>
+${notesHtml}
+</article>`;
+    })
+    .join("")}</div>`;
+}
+
+/** Full dashboard: stats, today's PIN, settings, and pack order workflow. */
 export function dashboardView(
   cafe: Cafe,
   stats: Stats,
   notice?: { kind: "ok" | "err"; text: string },
+  orders: CafeOrder[] = [],
+  orderNotice?: { kind: "ok" | "err"; text: string },
 ): string {
   const days: Point[] = stats.scans_par_jour.map((d, i, all) => ({
     label: dayLabel(d.jour),
@@ -271,6 +329,10 @@ export function dashboardView(
 
   const noticeHtml = notice
     ? `<p class="${notice.kind === "ok" ? "okmsg" : "err"}">${escapeHtml(notice.text)}</p>`
+    : "";
+
+  const orderNoticeHtml = orderNotice
+    ? `<p class="${orderNotice.kind === "ok" ? "okmsg" : "err"}">${escapeHtml(orderNotice.text)}</p>`
     : "";
 
   const busiestText =
@@ -321,8 +383,56 @@ ${noticeHtml}
 <input id="recompense_label" name="recompense_label" dir="auto" required maxlength="120" value="${escapeHtml(cafe.recompense_label)}">
 <label for="seuil_tampons">Tampons nécessaires</label>
 <input id="seuil_tampons" name="seuil_tampons" dir="ltr" type="number" min="1" max="50" required value="${escapeHtml(cafe.seuil_tampons)}">
+<label for="telephone">Téléphone WhatsApp (ex: 22 123 456)</label>
+<input id="telephone" name="telephone" dir="ltr" type="tel" maxlength="20" placeholder="22 123 456" value="${escapeHtml(cafe.telephone)}">
 <button type="submit">Enregistrer</button>
 </form>
+</section>
+
+<section>
+<h2>Commander un paquet de dessins</h2>
+${orderNoticeHtml}
+<div class="recap">
+<p class="muted">Réglages actuels qui seront figés et imprimés sur ce paquet :</p>
+<p><strong>Nom :</strong> <span dir="auto">${escapeHtml(cafe.nom)}</span></p>
+<p><strong>Récompense :</strong> <span dir="auto">${escapeHtml(cafe.recompense_label)}</span></p>
+<p><strong>Seuil :</strong> <span dir="ltr">${escapeHtml(cafe.seuil_tampons)}</span> tampons</p>
+</div>
+<form method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/orders">
+<div class="grid">
+<div>
+<label for="pack_theme">Thème</label>
+<select id="pack_theme" name="pack_theme" required>
+<option value="cafe_chill">Café Chill</option>
+<option value="mandala">Mandala</option>
+<option value="enfants">Enfants</option>
+<option value="mixte">Mixte</option>
+</select>
+</div>
+<div>
+<label for="pack_format">Format</label>
+<select id="pack_format" name="pack_format" required>
+<option value="A5">A5</option>
+<option value="A4" selected>A4</option>
+<option value="A3">A3</option>
+</select>
+</div>
+<div>
+<label for="quantity">Quantité</label>
+<select id="quantity" name="quantity" required>
+<option value="50">50</option>
+<option value="100" selected>100</option>
+<option value="250">250</option>
+<option value="500">500</option>
+</select>
+</div>
+</div>
+<label for="notes">Notes (optionnel, 300 caractères max)</label>
+<textarea id="notes" name="notes" dir="auto" maxlength="300" rows="2" placeholder="Précisions éventuelles pour l'impression…"></textarea>
+<button type="submit">Envoyer la demande</button>
+</form>
+<h2 style="margin-top:20px">Historique des commandes</h2>
+${renderOrderHistory(orders)}
 </section>`,
   );
 }

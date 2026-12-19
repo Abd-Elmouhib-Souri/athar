@@ -1,6 +1,8 @@
 // Server-rendered HTML for the internal /admin panel: zero client JS,
 // matching the Athar visual identity (#0E1620, #EFE8DA, #ED5C45).
 
+import { buildWhatsAppOrderUrl, ORDER_STATUS_LABELS, PACK_THEME_LABELS } from "@/lib/phone";
+
 import { escapeHtml } from "../s/[token]/views";
 
 export type AdminCafeRow = {
@@ -10,6 +12,7 @@ export type AdminCafeRow = {
   recompense_label: string;
   seuil_tampons: number;
   actif: boolean;
+  telephone: string | null;
   stamps_count: number;
   rewards_count: number;
   unused_tokens_count: number;
@@ -26,9 +29,29 @@ export type AdminBatchRow = {
   last_used_at: string | null;
 };
 
+export type AdminOrderRow = {
+  id: string;
+  cafe_id: string;
+  pack_theme: string;
+  pack_format: string;
+  quantity: number;
+  notes: string | null;
+  snapshot_cafe_name: string;
+  snapshot_reward: string;
+  snapshot_threshold: number;
+  snapshot_telephone: string | null;
+  status: string;
+  batch_id: string | null;
+  notified_at: string | null;
+  notify_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type AdminOverview = {
   cafes: AdminCafeRow[];
   batches: AdminBatchRow[];
+  orders: AdminOrderRow[];
 };
 
 export type AdminNotice = {
@@ -50,7 +73,7 @@ function safeHttpsUrl(raw: string | null): string | null {
 }
 
 const STYLE = `
-:root{--cream:#EFE8DA;--muted:#8B97A4;--coral:#ED5C45;--navy:#0E1620;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.15);--ok:#6CE08A;--err:#FF8E7A;color-scheme:dark}
+:root{--cream:#EFE8DA;--muted:#8B97A4;--coral:#ED5C45;--navy:#0E1620;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.15);--ok:#6CE08A;--err:#FF8E7A;--wa:#25D366;color-scheme:dark}
 *{box-sizing:border-box}
 html{background:#0E1620}
 body{margin:0;min-height:100vh;padding:20px 16px 48px;color:var(--cream);line-height:1.45;
@@ -75,8 +98,9 @@ h2{font-size:1.05rem;margin:0 0 12px;color:var(--cream)}
 .cafe-head{display:flex;align-items:center;gap:10px}
 .cafe-head img{border-radius:50%;object-fit:cover;border:1px solid var(--line)}
 .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:700;border:1px solid var(--line)}
-.badge.on{color:var(--ok);border-color:rgba(108,224,138,.45)}
-.badge.off{color:var(--err);border-color:rgba(255,142,122,.45)}
+.badge.on,.badge.ready,.badge.delivered{color:var(--ok);border-color:rgba(108,224,138,.45)}
+.badge.off,.badge.cancelled,.badge.alert-err{color:var(--err);border-color:rgba(255,142,122,.45)}
+.badge.pending,.badge.in_progress{color:var(--cream);border-color:rgba(239,232,218,.4)}
 .stats{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 0;font-size:.86rem;color:var(--muted)}
 .stats strong{color:var(--cream)}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
@@ -88,6 +112,7 @@ input:focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(237,92,69,.28)}
 button,.btn{display:inline-block;padding:10px 16px;font-size:.92rem;font-weight:700;border-radius:12px;text-decoration:none;cursor:pointer;border:0}
 button.primary{color:var(--navy);background:var(--coral)}
 button.secondary,.btn{color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.btn.wa{color:var(--wa);border-color:rgba(37,211,102,.45);background:rgba(37,211,102,.08)}
 button.danger{color:var(--err);background:transparent;border:1.5px solid var(--err)}
 button.full{width:100%;padding:14px;font-size:1.05rem;margin-top:12px}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
@@ -98,6 +123,7 @@ color:var(--err);border:1px solid rgba(255,142,122,.45);cursor:pointer;list-styl
 details.confirm summary::-webkit-details-marker{display:none}
 details.confirm[open]{padding:12px;border-radius:12px;border:1px solid rgba(255,142,122,.4);background:rgba(237,92,69,.08)}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;word-break:break-all}
+.cmd{display:block;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(14,22,32,.75);border:1px solid var(--line);color:var(--cream)}
 form.inline{display:inline;margin:0}
 `;
 
@@ -149,7 +175,7 @@ export function adminUnavailableView(): string {
   );
 }
 
-/** Generic message page (403 CSRF, 404 unknown resource). */
+/** Generic message page (403 CSRF, 404 unknown resource, 409 invalid transition). */
 export function adminMessageView(title: string, text: string): string {
   return layout(
     `Athar — ${title}`,
@@ -177,6 +203,93 @@ export function adminErrorView(ref: string): string {
   );
 }
 
+function renderOrderCard(o: AdminOrderRow): string {
+  const themeLabel = PACK_THEME_LABELS[o.pack_theme] ?? o.pack_theme;
+  const statusLabel = ORDER_STATUS_LABELS[o.status] ?? o.status;
+  const statusClass = /^[a-z_]+$/.test(o.status) ? o.status : "pending";
+
+  const notifyBadge = o.notified_at
+    ? `<span class="badge on">Alerte envoyée</span>`
+    : `<span class="badge alert-err">Alerte non envoyée${o.notify_error ? ` (${escapeHtml(o.notify_error)})` : ""}</span>`;
+
+  const retryNotifyForm = !o.notified_at
+    ? `<form class="inline" method="post" action="/admin/orders/${encodeURIComponent(o.id)}/notify">
+<button type="submit" class="secondary">Renvoyer l'alerte</button>
+</form>`
+    : "";
+
+  const cliHint =
+    !o.batch_id && (o.status === "pending" || o.status === "in_progress")
+      ? `<code class="cmd mono" dir="ltr">python qr/generate_batch.py --order-id ${escapeHtml(o.id)}</code>`
+      : o.batch_id
+        ? `<p class="muted">Lot lié : <span class="mono" dir="ltr">${escapeHtml(o.batch_id)}</span></p>`
+        : "";
+
+  let waButton = "";
+  if (o.snapshot_telephone && /^216[0-9]{8}$/.test(o.snapshot_telephone)) {
+    const waUrl = buildWhatsAppOrderUrl(o.snapshot_telephone, {
+      cafeName: o.snapshot_cafe_name,
+      quantity: o.quantity,
+      theme: o.pack_theme,
+      status: o.status,
+    });
+    waButton = `<a class="btn wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">Prévenir sur WhatsApp</a>`;
+  }
+
+  let nextActionForm = "";
+  if (o.status === "pending") {
+    nextActionForm = `<form class="inline" method="post" action="/admin/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="in_progress">
+<button type="submit" class="primary">Passer en préparation</button>
+</form>`;
+  } else if (o.status === "in_progress") {
+    nextActionForm = `<form class="inline" method="post" action="/admin/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="ready">
+<button type="submit" class="primary">Marquer prêt</button>
+</form>`;
+  } else if (o.status === "ready") {
+    nextActionForm = `<form class="inline" method="post" action="/admin/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="delivered">
+<button type="submit" class="primary">Marquer livré</button>
+</form>`;
+  }
+
+  const cancelControl =
+    o.status === "pending" || o.status === "in_progress" || o.status === "ready"
+      ? `<details class="confirm">
+<summary>Annuler la commande</summary>
+<p class="muted">Cette commande passera définitivement au statut « Annulé ».</p>
+<form method="post" action="/admin/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="cancelled">
+<button type="submit" class="danger">Confirmer l'annulation</button>
+</form>
+</details>`
+      : "";
+
+  const notesHtml = o.notes
+    ? `<p class="muted" dir="auto">Notes : ${escapeHtml(o.notes)}</p>`
+    : "";
+
+  return `<article class="item">
+<div class="row">
+<div><strong dir="auto">${escapeHtml(o.snapshot_cafe_name)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${notifyBadge}</div>
+<span class="mono" dir="ltr">${escapeHtml(o.id)}</span>
+</div>
+<div class="stats" dir="ltr">
+<span>Pack : <strong>${escapeHtml(o.quantity)} dessins · ${escapeHtml(themeLabel)} · ${escapeHtml(o.pack_format)}</strong></span>
+<span>Snapshot : <strong dir="auto">${escapeHtml(o.snapshot_reward)}</strong> (<strong>${escapeHtml(o.snapshot_threshold)}</strong> tampons)</span>
+</div>
+${notesHtml}
+${cliHint}
+<div class="actions">
+${nextActionForm}
+${waButton}
+${retryNotifyForm}
+</div>
+${cancelControl}
+</article>`;
+}
+
 function renderCafeCard(c: AdminCafeRow): string {
   const safeLogo = safeHttpsUrl(c.logo_url);
   const logoImg = safeLogo
@@ -188,6 +301,9 @@ function renderCafeCard(c: AdminCafeRow): string {
   const nextActif = c.actif ? "0" : "1";
   const toggleLabel = c.actif ? "Désactiver" : "Activer";
   const toggleClass = c.actif ? "danger" : "secondary";
+  const phoneSpan = c.telephone
+    ? `<span>WhatsApp : <strong>+${escapeHtml(c.telephone)}</strong></span>`
+    : "";
 
   return `<article class="item">
 <div class="row">
@@ -199,6 +315,7 @@ function renderCafeCard(c: AdminCafeRow): string {
 <span>Récompenses : <strong>${escapeHtml(c.rewards_count)}</strong></span>
 <span>QR non utilisés : <strong>${escapeHtml(c.unused_tokens_count)}</strong></span>
 <span>QR utilisés : <strong>${escapeHtml(c.used_tokens_count)}</strong></span>
+${phoneSpan}
 </div>
 <div class="actions">
 <a class="btn" href="/dashboard/${encodeURIComponent(c.id)}">Ouvrir le dashboard</a>
@@ -243,6 +360,11 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
     ? `<p class="notice ${notice.kind === "ok" ? "ok" : "err"}">${escapeHtml(notice.text)}</p>`
     : "";
 
+  const ordersList =
+    overview.orders.length > 0
+      ? `<div class="list">${overview.orders.map(renderOrderCard).join("")}</div>`
+      : `<p class="muted">Aucune commande de paquet pour le moment.</p>`;
+
   const cafesList =
     overview.cafes.length > 0
       ? `<div class="list">${overview.cafes.map(renderCafeCard).join("")}</div>`
@@ -262,6 +384,11 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
 </form>
 </header>
 ${noticeHtml}
+
+<section class="card">
+<h2>Commandes de paquets (${escapeHtml(overview.orders.length)})</h2>
+${ordersList}
+</section>
 
 <section class="card">
 <h2>Cafés (${escapeHtml(overview.cafes.length)})</h2>
@@ -291,6 +418,10 @@ ${cafesList}
 <div>
 <label for="owner_pin">PIN propriétaire (6 chiffres)</label>
 <input id="owner_pin" name="owner_pin" type="password" dir="ltr" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
+</div>
+<div>
+<label for="telephone">Téléphone WhatsApp (optionnel, ex: 22 123 456)</label>
+<input id="telephone" name="telephone" type="tel" dir="ltr" maxlength="20" placeholder="22 123 456">
 </div>
 <div>
 <label for="logo_url">URL du logo (https://…, optionnelle)</label>

@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/dashboard-session";
 import { isSameOrigin } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import type { Cafe, Stats } from "./views";
+import type { Cafe, CafeOrder, Stats } from "./views";
 
 // Café ids are uuids; anything else is rejected before any query.
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,7 +13,7 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export async function loadCafe(cafeId: string): Promise<Cafe | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("cafes")
-    .select("id, nom, logo_url, recompense_label, seuil_tampons, pin_du_jour")
+    .select("id, nom, logo_url, recompense_label, seuil_tampons, pin_du_jour, telephone")
     .eq("id", cafeId)
     .maybeSingle();
   if (error) throw error;
@@ -25,6 +25,15 @@ export async function loadStats(cafeId: string): Promise<Stats> {
   const { data, error } = await getSupabaseAdmin().rpc("cafe_stats", { p_cafe: cafeId });
   if (error) throw error;
   return data as Stats;
+}
+
+/** Last 10 pack orders for this café via server-only SQL RPC. */
+export async function loadCafeOrders(cafeId: string): Promise<CafeOrder[]> {
+  const { data, error } = await getSupabaseAdmin().rpc("list_cafe_orders", {
+    p_cafe_id: cafeId,
+  });
+  if (error) throw error;
+  return Array.isArray(data) ? (data as CafeOrder[]) : [];
 }
 
 /** True if the request carries a valid owner session for THIS café. */
