@@ -4,7 +4,15 @@ import { sendTelegramOrderAlert, type TelegramOrderPayload } from "@/lib/notify"
 import { redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { isOwner, loadCafe, loadCafeOrders, loadStats, sameOrigin, UUID_RE } from "../data";
+import {
+  isOwner,
+  loadActiveDesigns,
+  loadCafe,
+  loadCafeOrders,
+  loadStats,
+  sameOrigin,
+  UUID_RE,
+} from "../data";
 import { dashboardView, html, loginView, messageView, serverError, type Cafe } from "../views";
 
 const VALID_THEMES = new Set(["cafe_chill", "mandala", "enfants", "mixte"]);
@@ -19,8 +27,8 @@ type CreateOrderResult =
 /**
  * POST /dashboard/<cafeId>/orders
  * DB-first pack order creation: validates owner session + CSRF, persists the
- * immutable snapshot via create_pack_order(), then sends a best-effort
- * Telegram alert and records its delivery outcome via mark_order_notified().
+ * immutable snapshot (and optional visual design_id) via create_pack_order(),
+ * then sends a best-effort Telegram alert and records its delivery outcome.
  */
 export async function POST(
   request: NextRequest,
@@ -44,25 +52,43 @@ export async function POST(
       return typeof v === "string" ? v.trim() : "";
     };
 
-    const theme = text("pack_theme");
+    const designRaw = text("design_id");
+    const designId = designRaw ? designRaw : null;
+    const rawTheme = text("pack_theme");
+    const theme = rawTheme || (designId ? "mixte" : "");
     const format = text("pack_format") || "A4";
     const qtyRaw = text("quantity");
     const quantity = Number(qtyRaw);
     const notes = text("notes");
 
     let validationErr: string | null = null;
-    if (!VALID_THEMES.has(theme)) validationErr = "Thème invalide.";
-    else if (!VALID_FORMATS.has(format)) validationErr = "Format invalide.";
-    else if (!/^\d+$/.test(qtyRaw) || !VALID_QUANTITIES.has(quantity)) {
+    if (designId && !UUID_RE.test(designId)) {
+      validationErr = "Modèle sélectionné invalide.";
+    } else if (!designId && !VALID_THEMES.has(theme)) {
+      validationErr = "Thème invalide.";
+    } else if (!VALID_FORMATS.has(format)) {
+      validationErr = "Format invalide.";
+    } else if (!/^\d+$/.test(qtyRaw) || !VALID_QUANTITIES.has(quantity)) {
       validationErr = "Quantité invalide (50, 100, 250 ou 500).";
     } else if (notes.length > 300) {
       validationErr = "Les notes ne doivent pas dépasser 300 caractères.";
     }
 
     if (validationErr) {
-      const [stats, orders] = await Promise.all([loadStats(cafeId), loadCafeOrders(cafeId)]);
+      const [stats, orders, activeDesigns] = await Promise.all([
+        loadStats(cafeId),
+        loadCafeOrders(cafeId),
+        loadActiveDesigns(),
+      ]);
       return html(
-        dashboardView(cafe, stats, undefined, orders, { kind: "err", text: validationErr }),
+        dashboardView(
+          cafe,
+          stats,
+          undefined,
+          orders,
+          { kind: "err", text: validationErr },
+          { activeDesigns },
+        ),
         400,
       );
     }
@@ -74,6 +100,7 @@ export async function POST(
       p_format: format,
       p_quantity: quantity,
       p_notes: notes || null,
+      p_design_id: designId,
     });
     if (error) throw error;
 
@@ -88,12 +115,20 @@ export async function POST(
       case "not_found":
         return notFound();
       case "invalid": {
-        const [stats, orders] = await Promise.all([loadStats(cafeId), loadCafeOrders(cafeId)]);
+        const [stats, orders, activeDesigns] = await Promise.all([
+          loadStats(cafeId),
+          loadCafeOrders(cafeId),
+          loadActiveDesigns(),
+        ]);
         return html(
-          dashboardView(cafe, stats, undefined, orders, {
-            kind: "err",
-            text: "Paramètres de commande invalides.",
-          }),
+          dashboardView(
+            cafe,
+            stats,
+            undefined,
+            orders,
+            { kind: "err", text: "Paramètres de commande invalides." },
+            { activeDesigns },
+          ),
           400,
         );
       }

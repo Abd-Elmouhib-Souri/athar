@@ -29,6 +29,7 @@ export async function loadAdminOverview(): Promise<AdminOverview> {
     cafes: Array.isArray(parsed.cafes) ? parsed.cafes : [],
     batches: Array.isArray(parsed.batches) ? parsed.batches : [],
     orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+    designs: Array.isArray(parsed.designs) ? parsed.designs : [],
   };
 }
 
