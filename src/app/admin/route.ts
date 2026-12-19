@@ -1,0 +1,54 @@
+import type { NextRequest } from "next/server";
+
+import { isAdminConfigured } from "@/lib/admin-auth";
+
+import { adminHtml, adminServerError, isAdmin, loadAdminOverview } from "./shared";
+import {
+  adminLoginView,
+  adminPanelView,
+  adminUnavailableView,
+  type AdminNotice,
+} from "./views";
+
+function parseNotice(request: NextRequest): AdminNotice | undefined {
+  const code = request.nextUrl.searchParams.get("notice");
+  if (!code) return undefined;
+  switch (code) {
+    case "cafe_created":
+      return { kind: "ok", text: "Café pilote créé avec succès." };
+    case "cafe_updated":
+      return { kind: "ok", text: "Statut du café mis à jour." };
+    case "batch_revoked": {
+      const raw = request.nextUrl.searchParams.get("deleted") ?? "0";
+      const deleted = /^\d+$/.test(raw) ? raw : "0";
+      return {
+        kind: "ok",
+        text: `Lot révoqué : ${deleted} QR non utilisé(s) supprimé(s).`,
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * GET /admin
+ * - Missing/short ADMIN_PASSWORD -> 503 (fail-closed)
+ * - Missing/invalid athar_admin cookie -> 401 + login form
+ * - Valid cookie -> 200 + cafés overview, pilot café form, and QR batches
+ */
+export async function GET(request: NextRequest) {
+  if (!isAdminConfigured()) {
+    return adminHtml(adminUnavailableView(), 503);
+  }
+  if (!isAdmin(request)) {
+    return adminHtml(adminLoginView(), 401);
+  }
+
+  try {
+    const overview = await loadAdminOverview();
+    return adminHtml(adminPanelView(overview, parseNotice(request)), 200);
+  } catch (err) {
+    return adminServerError("admin.get", err);
+  }
+}
