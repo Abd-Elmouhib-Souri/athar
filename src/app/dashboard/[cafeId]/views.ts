@@ -16,6 +16,15 @@ export type Cafe = {
   telephone: string | null;
 };
 
+export type ActiveDesign = {
+  id: string;
+  title: string;
+  theme: string;
+  format: string;
+  mime_type: string;
+  created_at: string;
+};
+
 export type CafeOrder = {
   id: string;
   pack_theme: string;
@@ -25,6 +34,8 @@ export type CafeOrder = {
   snapshot_cafe_name: string;
   snapshot_reward: string;
   snapshot_threshold: number;
+  design_id?: string | null;
+  design_title_snapshot?: string | null;
   status: string;
   batch_id: string | null;
   created_at: string;
@@ -39,6 +50,11 @@ export type Stats = {
   clients_fideles: number;
   recompenses_total: number;
   recompenses_30j: number;
+};
+
+export type DashboardViewOptions = {
+  editSettings?: boolean;
+  activeDesigns?: ActiveDesign[];
 };
 
 // Every dynamic value is escaped before it goes into the markup.
@@ -96,8 +112,8 @@ export function html(body: string, status = 200): NextResponse {
 // Chart colors: one sequential blue for a single series, recessive grid,
 // text in text inks (never in the series color). Dark mode has its own steps.
 const STYLE = `
-:root{--surface:#fff;--page:#f6f6f6;--ink:#1a1a1a;--ink-2:#5c5c5c;--grid:#e7e7e7;--bar:#257de0;--err:#b00020;--ok:#1b7f3b}
-@media (prefers-color-scheme:dark){:root{--surface:#191919;--page:#111;--ink:#ededed;--ink-2:#a3a3a3;--grid:#303030;--bar:#338ced;--err:#ff6b7f;--ok:#5cc97a}}
+:root{--surface:#fff;--page:#f6f6f6;--ink:#1a1a1a;--ink-2:#5c5c5c;--grid:#e7e7e7;--bar:#257de0;--err:#b00020;--ok:#1b7f3b;--accent:#ED5C45}
+@media (prefers-color-scheme:dark){:root{--surface:#191919;--page:#111;--ink:#ededed;--ink-2:#a3a3a3;--grid:#303030;--bar:#338ced;--err:#ff6b7f;--ok:#5cc97a;--accent:#ED5C45}}
 body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:var(--page);color:var(--ink)}
 main{max-width:760px;margin:0 auto}
 header{display:flex;align-items:center;gap:12px}
@@ -105,6 +121,8 @@ header img{border-radius:50%;object-fit:cover}
 h1{font-size:1.3rem;margin:0}
 h2{font-size:1rem;margin:0 0 8px}
 section{background:var(--surface);border-radius:12px;padding:16px;margin:12px 0}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.sec-head h2{margin:0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
 .tile{background:var(--surface);border-radius:12px;padding:14px}
 .tile .v{font-size:1.8rem;font-weight:700}
@@ -120,12 +138,25 @@ table{border-collapse:collapse;font-size:.85rem;margin-top:8px}
 td,th{padding:2px 10px;text-align:right}
 label{display:block;margin:10px 0 4px;font-size:.9rem}
 input,select,textarea{font-size:1rem;padding:10px;width:100%;box-sizing:border-box;border:1px solid var(--grid);border-radius:8px;background:var(--surface);color:var(--ink);font-family:inherit}
-button{font-size:1rem;padding:10px 16px;border:0;border-radius:8px;background:var(--ink);color:var(--surface);margin-top:12px;cursor:pointer}
+button,.btn-link{display:inline-block;font-size:.95rem;padding:10px 16px;border:0;border-radius:8px;background:var(--ink);color:var(--surface);margin-top:12px;cursor:pointer;text-decoration:none;font-weight:600}
+.btn-secondary{background:transparent;color:var(--ink);border:1px solid var(--grid)}
+.btn-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .err{color:var(--err);font-weight:600}.okmsg{color:var(--ok);font-weight:600}
 form.inline{display:inline}
+dl.kv{display:grid;grid-template-columns:minmax(140px,190px) 1fr;gap:8px 14px;margin:10px 0 4px;font-size:.92rem}
+dl.kv dt{color:var(--ink-2)}
+dl.kv dd{margin:0;font-weight:600;word-break:break-word}
+@media (max-width:520px){dl.kv{grid-template-columns:1fr}}
 .recap{border:1px solid var(--grid);border-radius:10px;padding:12px;margin:10px 0 12px;font-size:.9rem}
 .recap p{margin:4px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.design-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0 14px}
+.design-opt{position:relative}
+.design-radio{position:absolute;opacity:0;width:1px;height:1px}
+.design-card{display:flex;flex-direction:column;gap:6px;margin:0;padding:10px;border:2px solid var(--grid);border-radius:12px;cursor:pointer;background:var(--surface)}
+.design-card img{width:100%;aspect-ratio:3/4;object-fit:contain;border-radius:8px;background:#fff;padding:4px;border:1px solid var(--grid)}
+.design-radio:checked+.design-card{border-color:var(--accent);box-shadow:0 0 0 2px rgba(237,92,69,.25)}
+.design-radio:focus-visible+.design-card{outline:2px solid var(--ink);outline-offset:2px}
 .order-list{display:grid;gap:10px;margin-top:12px}
 .order-item{border:1px solid var(--grid);border-radius:10px;padding:12px;font-size:.9rem}
 .order-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
@@ -274,6 +305,90 @@ function formatOrderDate(iso: string): string {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
 }
 
+function renderSettingsSection(
+  cafe: Cafe,
+  notice: { kind: "ok" | "err"; text: string } | undefined,
+  editMode: boolean,
+): string {
+  const noticeHtml = notice
+    ? `<p class="${notice.kind === "ok" ? "okmsg" : "err"}">${escapeHtml(notice.text)}</p>`
+    : "";
+
+  if (!editMode) {
+    const safeLogo = safeHttpsUrl(cafe.logo_url);
+    const logoDisplay = safeLogo ? escapeHtml(safeLogo) : "Aucun";
+    const phoneDisplay = cafe.telephone ? `+${escapeHtml(cafe.telephone)}` : "Non renseigné";
+    return `<section id="settings">
+<div class="sec-head">
+<h2>Réglages du café</h2>
+<a class="btn-link btn-secondary" style="margin-top:0" href="/dashboard/${encodeURIComponent(cafe.id)}?edit=settings#settings">Modifier</a>
+</div>
+${noticeHtml}
+<dl class="kv">
+<dt>Nom</dt><dd dir="auto">${escapeHtml(cafe.nom)}</dd>
+<dt>Logo</dt><dd dir="ltr">${logoDisplay}</dd>
+<dt>Récompense</dt><dd dir="auto">${escapeHtml(cafe.recompense_label)}</dd>
+<dt>Tampons nécessaires</dt><dd dir="ltr">${escapeHtml(cafe.seuil_tampons)}</dd>
+<dt>Téléphone WhatsApp</dt><dd dir="ltr">${phoneDisplay}</dd>
+</dl>
+</section>`;
+  }
+
+  return `<section id="settings">
+<h2>Réglages du café</h2>
+${noticeHtml}
+<form method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/settings">
+<label for="nom">Nom du café</label>
+<input id="nom" name="nom" dir="auto" required maxlength="80" value="${escapeHtml(cafe.nom)}">
+<label for="logo_url">Lien du logo (https://…)</label>
+<input id="logo_url" name="logo_url" dir="ltr" type="url" maxlength="500" placeholder="https://…" value="${escapeHtml(cafe.logo_url)}">
+<label for="recompense_label">Récompense</label>
+<input id="recompense_label" name="recompense_label" dir="auto" required maxlength="120" value="${escapeHtml(cafe.recompense_label)}">
+<label for="seuil_tampons">Tampons nécessaires</label>
+<input id="seuil_tampons" name="seuil_tampons" dir="ltr" type="number" min="1" max="50" required value="${escapeHtml(cafe.seuil_tampons)}">
+<label for="telephone">Téléphone WhatsApp (ex: 22 123 456)</label>
+<input id="telephone" name="telephone" dir="ltr" type="tel" maxlength="20" placeholder="22 123 456" value="${escapeHtml(cafe.telephone)}">
+<div class="btn-row">
+<button type="submit">Enregistrer</button>
+<a class="btn-link btn-secondary" href="/dashboard/${encodeURIComponent(cafe.id)}#settings">Annuler</a>
+</div>
+</form>
+</section>`;
+}
+
+function renderDesignSelector(activeDesigns: ActiveDesign[]): string {
+  if (activeDesigns.length === 0) {
+    return `<div>
+<label for="pack_theme">Thème</label>
+<select id="pack_theme" name="pack_theme" required>
+<option value="cafe_chill">Café Chill</option>
+<option value="mandala">Mandala</option>
+<option value="enfants">Enfants</option>
+<option value="mixte">Mixte</option>
+</select>
+</div>`;
+  }
+
+  const cards = activeDesigns
+    .map((d, idx) => {
+      const themeLabel = PACK_THEME_LABELS[d.theme] ?? d.theme;
+      const inputId = `design-${escapeHtml(d.id)}`;
+      const checked = idx === 0 ? " checked" : "";
+      return `<div class="design-opt">
+<input class="design-radio" type="radio" id="${inputId}" name="design_id" value="${escapeHtml(d.id)}"${checked} required>
+<label class="design-card" for="${inputId}">
+<img src="/designs/${encodeURIComponent(d.id)}/image" alt="${escapeHtml(d.title)}" loading="lazy">
+<strong dir="auto">${escapeHtml(d.title)}</strong>
+<span class="muted">${escapeHtml(d.format)} · ${escapeHtml(themeLabel)}</span>
+</label>
+</div>`;
+    })
+    .join("");
+
+  return `<p class="muted" style="margin:8px 0 4px">Choisissez votre modèle de coloriage :</p>
+<div class="design-picker">${cards}</div>`;
+}
+
 function renderOrderHistory(orders: CafeOrder[]): string {
   if (orders.length === 0) {
     return `<p class="muted">Aucune commande de paquet envoyée pour le moment.</p>`;
@@ -283,6 +398,9 @@ function renderOrderHistory(orders: CafeOrder[]): string {
       const themeLabel = PACK_THEME_LABELS[o.pack_theme] ?? o.pack_theme;
       const statusLabel = ORDER_STATUS_LABELS[o.status] ?? o.status;
       const statusClass = /^[a-z_]+$/.test(o.status) ? o.status : "pending";
+      const modelPart = o.design_title_snapshot
+        ? ` · Modèle : <strong dir="auto">${escapeHtml(o.design_title_snapshot)}</strong>`
+        : "";
       const notesHtml = o.notes
         ? `<p class="muted" dir="auto">Notes : ${escapeHtml(o.notes)}</p>`
         : "";
@@ -291,21 +409,25 @@ function renderOrderHistory(orders: CafeOrder[]): string {
 <strong dir="ltr">${escapeHtml(o.quantity)} dessins · ${escapeHtml(themeLabel)} · ${escapeHtml(o.pack_format)}</strong>
 <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>
 </div>
-<p class="muted">Impression : <span dir="auto">${escapeHtml(o.snapshot_cafe_name)}</span> · <span dir="auto">${escapeHtml(o.snapshot_reward)}</span> (<span dir="ltr">${escapeHtml(o.snapshot_threshold)}</span> tampons) · <span dir="ltr">${escapeHtml(formatOrderDate(o.created_at))}</span></p>
+<p class="muted">Impression : <span dir="auto">${escapeHtml(o.snapshot_cafe_name)}</span> · <span dir="auto">${escapeHtml(o.snapshot_reward)}</span> (<span dir="ltr">${escapeHtml(o.snapshot_threshold)}</span> tampons)${modelPart} · <span dir="ltr">${escapeHtml(formatOrderDate(o.created_at))}</span></p>
 ${notesHtml}
 </article>`;
     })
     .join("")}</div>`;
 }
 
-/** Full dashboard: stats, today's PIN, settings, and pack order workflow. */
+/** Full dashboard: stats, today's PIN, read/edit settings, and pack order workflow. */
 export function dashboardView(
   cafe: Cafe,
   stats: Stats,
   notice?: { kind: "ok" | "err"; text: string },
   orders: CafeOrder[] = [],
   orderNotice?: { kind: "ok" | "err"; text: string },
+  options: DashboardViewOptions = {},
 ): string {
+  const editSettings = Boolean(options.editSettings);
+  const activeDesigns = options.activeDesigns ?? [];
+
   const days: Point[] = stats.scans_par_jour.map((d, i, all) => ({
     label: dayLabel(d.jour),
     tooltip: `${dayLabel(d.jour)} : ${d.n} scan(s)`,
@@ -327,10 +449,6 @@ export function dashboardView(
   const tile = (value: number | string, label: string) =>
     `<div class="tile"><div class="v" dir="ltr">${escapeHtml(value)}</div><div class="l">${escapeHtml(label)}</div></div>`;
 
-  const noticeHtml = notice
-    ? `<p class="${notice.kind === "ok" ? "okmsg" : "err"}">${escapeHtml(notice.text)}</p>`
-    : "";
-
   const orderNoticeHtml = orderNotice
     ? `<p class="${orderNotice.kind === "ok" ? "okmsg" : "err"}">${escapeHtml(orderNotice.text)}</p>`
     : "";
@@ -339,6 +457,9 @@ export function dashboardView(
     busiest && busiest.n > 0
       ? `Heure la plus chargée : ${escapeHtml(busiest.heure)}h–${escapeHtml(busiest.heure + 1)}h`
       : "Pas encore de scans.";
+
+  const hasDesigns = activeDesigns.length > 0;
+  const designSelectorHtml = renderDesignSelector(activeDesigns);
 
   return layout(
     `${cafe.nom} — tableau de bord`,
@@ -371,23 +492,7 @@ ${columnChart(hours, "Scans par heure sur les 30 derniers jours")}
 ${dataTable(["Heure", "Scans"], stats.heures_pointe.map((h) => [`${h.heure}h`, h.n]))}
 </section>
 
-<section>
-<h2>Réglages du café</h2>
-${noticeHtml}
-<form method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/settings">
-<label for="nom">Nom du café</label>
-<input id="nom" name="nom" dir="auto" required maxlength="80" value="${escapeHtml(cafe.nom)}">
-<label for="logo_url">Lien du logo (https://…)</label>
-<input id="logo_url" name="logo_url" dir="ltr" type="url" maxlength="500" placeholder="https://…" value="${escapeHtml(cafe.logo_url)}">
-<label for="recompense_label">Récompense</label>
-<input id="recompense_label" name="recompense_label" dir="auto" required maxlength="120" value="${escapeHtml(cafe.recompense_label)}">
-<label for="seuil_tampons">Tampons nécessaires</label>
-<input id="seuil_tampons" name="seuil_tampons" dir="ltr" type="number" min="1" max="50" required value="${escapeHtml(cafe.seuil_tampons)}">
-<label for="telephone">Téléphone WhatsApp (ex: 22 123 456)</label>
-<input id="telephone" name="telephone" dir="ltr" type="tel" maxlength="20" placeholder="22 123 456" value="${escapeHtml(cafe.telephone)}">
-<button type="submit">Enregistrer</button>
-</form>
-</section>
+${renderSettingsSection(cafe, notice, editSettings)}
 
 <section>
 <h2>Commander un paquet de dessins</h2>
@@ -399,16 +504,9 @@ ${orderNoticeHtml}
 <p><strong>Seuil :</strong> <span dir="ltr">${escapeHtml(cafe.seuil_tampons)}</span> tampons</p>
 </div>
 <form method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/orders">
+${hasDesigns ? designSelectorHtml : ""}
 <div class="grid">
-<div>
-<label for="pack_theme">Thème</label>
-<select id="pack_theme" name="pack_theme" required>
-<option value="cafe_chill">Café Chill</option>
-<option value="mandala">Mandala</option>
-<option value="enfants">Enfants</option>
-<option value="mixte">Mixte</option>
-</select>
-</div>
+${hasDesigns ? "" : designSelectorHtml}
 <div>
 <label for="pack_format">Format</label>
 <select id="pack_format" name="pack_format" required>

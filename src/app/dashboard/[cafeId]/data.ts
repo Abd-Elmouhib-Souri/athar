@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/dashboard-session";
 import { isSameOrigin } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import type { Cafe, CafeOrder, Stats } from "./views";
+import type { ActiveDesign, Cafe, CafeOrder, Stats } from "./views";
 
 // Café ids are uuids; anything else is rejected before any query.
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,6 +34,13 @@ export async function loadCafeOrders(cafeId: string): Promise<CafeOrder[]> {
   });
   if (error) throw error;
   return Array.isArray(data) ? (data as CafeOrder[]) : [];
+}
+
+/** Active coloring sheet designs available for ordering. */
+export async function loadActiveDesigns(): Promise<ActiveDesign[]> {
+  const { data, error } = await getSupabaseAdmin().rpc("list_active_designs");
+  if (error) throw error;
+  return Array.isArray(data) ? (data as ActiveDesign[]) : [];
 }
 
 /** True if the request carries a valid owner session for THIS café. */

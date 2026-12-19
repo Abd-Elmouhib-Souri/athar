@@ -1,9 +1,35 @@
 import type { NextRequest } from "next/server";
 
-import { isOwner, loadCafe, loadCafeOrders, loadStats, UUID_RE } from "./data";
+import {
+  isOwner,
+  loadActiveDesigns,
+  loadCafe,
+  loadCafeOrders,
+  loadStats,
+  UUID_RE,
+} from "./data";
 import { dashboardView, html, loginView, messageView, serverError, type Cafe } from "./views";
 
 const notFound = () => html(messageView("Café introuvable", "Vérifiez le lien."), 404);
+
+function parseSettingsError(code: string | null): string | undefined {
+  switch (code) {
+    case "nom":
+      return "Le nom doit faire 1 à 80 caractères.";
+    case "logo":
+      return "Le lien du logo doit commencer par https://";
+    case "recompense":
+      return "La récompense doit faire 1 à 120 caractères.";
+    case "seuil":
+      return "Le nombre de tampons doit être entre 1 et 50.";
+    case "telephone":
+      return "Numéro WhatsApp invalide (attendu : 8 chiffres tunisiens, ex. 22 123 456).";
+    case "invalid":
+      return "Réglages invalides.";
+    default:
+      return undefined;
+  }
+}
 
 function parseOrderNotice(code: string | null): { kind: "ok" | "err"; text: string } | undefined {
   switch (code) {
@@ -29,7 +55,8 @@ function parseOrderNotice(code: string | null): { kind: "ok" | "err"; text: stri
 /**
  * GET /dashboard/<cafeId>
  * Without a valid owner session: the PIN form (401).
- * With one: stats, today's PIN, settings, and pack order history (200).
+ * With one: stats, today's PIN, settings (read-only by default, editable on
+ * ?edit=settings), visual design picker, and pack order history (200).
  */
 export async function GET(request: NextRequest, { params }: RouteContext<"/dashboard/[cafeId]">) {
   const { cafeId } = await params;
@@ -45,18 +72,30 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/dashb
     // Nothing but the café's public branding is shown before login.
     if (!isOwner(request, cafeId)) return html(loginView(cafe), 401);
 
-    const [stats, orders] = await Promise.all([loadStats(cafeId), loadCafeOrders(cafeId)]);
-    // Confirmation after a successful settings save or order submit (PRG).
-    const saved = request.nextUrl.searchParams.get("saved") === "1";
-    const orderNotice = parseOrderNotice(request.nextUrl.searchParams.get("order"));
+    const [stats, orders, activeDesigns] = await Promise.all([
+      loadStats(cafeId),
+      loadCafeOrders(cafeId),
+      loadActiveDesigns(),
+    ]);
+
+    const paramsQ = request.nextUrl.searchParams;
+    const saved = paramsQ.get("saved") === "1";
+    const settingsErr = parseSettingsError(paramsQ.get("error"));
+    const editSettings = paramsQ.get("edit") === "settings" || Boolean(settingsErr);
+
+    const settingsNotice = settingsErr
+      ? ({ kind: "err", text: settingsErr } as const)
+      : saved
+        ? ({ kind: "ok", text: "Réglages enregistrés." } as const)
+        : undefined;
+
+    const orderNotice = parseOrderNotice(paramsQ.get("order"));
+
     return html(
-      dashboardView(
-        cafe,
-        stats,
-        saved ? { kind: "ok", text: "Réglages enregistrés." } : undefined,
-        orders,
-        orderNotice,
-      ),
+      dashboardView(cafe, stats, settingsNotice, orders, orderNotice, {
+        editSettings,
+        activeDesigns,
+      }),
       200,
     );
   } catch (err) {
