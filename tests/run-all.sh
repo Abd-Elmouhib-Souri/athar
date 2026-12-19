@@ -16,6 +16,7 @@ SUITES=(
   "dashboard.test.sh"
   "delete.test.sh"
   "admin.test.sh"
+  "orders.test.sh"
 )
 
 FAILED_SUITES=0

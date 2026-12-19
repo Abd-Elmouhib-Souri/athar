@@ -1,9 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import { normalizeWhatsAppPhone } from "@/lib/phone";
 import { redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { isOwner, loadCafe, loadStats, sameOrigin, UUID_RE } from "../data";
+import { isOwner, loadCafe, loadCafeOrders, loadStats, sameOrigin, UUID_RE } from "../data";
 import { dashboardView, html, loginView, messageView, serverError, type Cafe } from "../views";
 
 type Settings = {
@@ -11,12 +12,15 @@ type Settings = {
   logo_url: string | null;
   recompense_label: string;
   seuil_tampons: number;
+  telephone: string | null;
 };
 
+type UpdateSettingsResult = { status: "ok" | "not_found" | "invalid"; field?: string };
+
 /**
- * Validates the settings form. Only these four fields can ever be written
+ * Validates the settings form. Only these five fields can ever be written
  * from the dashboard (whitelist): never the PINs or the active flag.
- * The same limits are enforced again by CHECK constraints in the DB.
+ * The same limits are enforced again by the SQL RPC and CHECK constraints.
  */
 function parseSettings(form: FormData): Settings | string {
   const text = (key: string) => {
@@ -44,7 +48,20 @@ function parseSettings(form: FormData): Settings | string {
     return "Le nombre de tampons doit être entre 1 et 50.";
   }
 
-  return { nom, logo_url: logo || null, recompense_label: recompense, seuil_tampons: seuil };
+  let telephone: string | null;
+  try {
+    telephone = normalizeWhatsAppPhone(text("telephone"));
+  } catch (err) {
+    return err instanceof Error ? err.message : "Numéro WhatsApp invalide.";
+  }
+
+  return {
+    nom,
+    logo_url: logo || null,
+    recompense_label: recompense,
+    seuil_tampons: seuil,
+    telephone,
+  };
 }
 
 /** POST /dashboard/<cafeId>/settings — owner-only update of the café profile. */
@@ -68,12 +85,29 @@ export async function POST(
 
     const parsed = parseSettings(await request.formData());
     if (typeof parsed === "string") {
-      // Re-show the dashboard with the current values and the error.
-      return html(dashboardView(cafe, await loadStats(cafeId), { kind: "err", text: parsed }), 400);
+      const [stats, orders] = await Promise.all([loadStats(cafeId), loadCafeOrders(cafeId)]);
+      return html(dashboardView(cafe, stats, { kind: "err", text: parsed }, orders), 400);
     }
 
-    const { error } = await getSupabaseAdmin().from("cafes").update(parsed).eq("id", cafeId);
+    const { data, error } = await getSupabaseAdmin().rpc("update_cafe_settings", {
+      p_cafe_id: cafeId,
+      p_nom: parsed.nom,
+      p_logo_url: parsed.logo_url,
+      p_recompense_label: parsed.recompense_label,
+      p_seuil_tampons: parsed.seuil_tampons,
+      p_telephone: parsed.telephone,
+    });
     if (error) throw error;
+
+    const result = data as UpdateSettingsResult;
+    if (result.status === "not_found") return notFound();
+    if (result.status !== "ok") {
+      const [stats, orders] = await Promise.all([loadStats(cafeId), loadCafeOrders(cafeId)]);
+      return html(
+        dashboardView(cafe, stats, { kind: "err", text: "Réglages invalides." }, orders),
+        400,
+      );
+    }
 
     // POST-redirect-GET: a refresh never re-submits the form.
     return redirectSeeOther(`/dashboard/${cafeId}?saved=1`);

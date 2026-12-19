@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { isAdminConfigured } from "@/lib/admin-auth";
+import { normalizeWhatsAppPhone } from "@/lib/phone";
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -19,6 +20,7 @@ type CafeInput = {
   pin_du_jour: string;
   owner_pin: string;
   logo_url: string | null;
+  telephone: string | null;
 };
 
 type CreateCafeResult =
@@ -57,6 +59,13 @@ function parseCafeInput(form: FormData): CafeInput | string {
     return "Le PIN propriétaire doit contenir exactement 6 chiffres.";
   }
 
+  let telephone: string | null;
+  try {
+    telephone = normalizeWhatsAppPhone(text("telephone"));
+  } catch (err) {
+    return err instanceof Error ? err.message : "Numéro WhatsApp invalide.";
+  }
+
   const logoRaw = text("logo_url");
   let logo_url: string | null = null;
   if (logoRaw) {
@@ -74,7 +83,7 @@ function parseCafeInput(form: FormData): CafeInput | string {
     }
   }
 
-  return { nom, recompense_label, seuil_tampons, pin_du_jour, owner_pin, logo_url };
+  return { nom, recompense_label, seuil_tampons, pin_du_jour, owner_pin, logo_url, telephone };
 }
 
 /** POST /admin/cafes — creates a new pilot café with a hashed owner PIN. */
@@ -103,6 +112,7 @@ export async function POST(request: NextRequest) {
       p_pin_du_jour: parsed.pin_du_jour,
       p_owner_pin: parsed.owner_pin,
       p_logo_url: parsed.logo_url,
+      p_telephone: parsed.telephone,
     });
     if (error) throw error;
 

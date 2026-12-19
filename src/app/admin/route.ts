@@ -18,6 +18,12 @@ function parseNotice(request: NextRequest): AdminNotice | undefined {
       return { kind: "ok", text: "Café pilote créé avec succès." };
     case "cafe_updated":
       return { kind: "ok", text: "Statut du café mis à jour." };
+    case "order_updated":
+      return { kind: "ok", text: "Statut de la commande mis à jour." };
+    case "order_notified":
+      return { kind: "ok", text: "Alerte Telegram renvoyée avec succès." };
+    case "order_notify_failed":
+      return { kind: "err", text: "Échec de l'envoi de l'alerte Telegram." };
     case "batch_revoked": {
       const raw = request.nextUrl.searchParams.get("deleted") ?? "0";
       const deleted = /^\d+$/.test(raw) ? raw : "0";
@@ -35,7 +41,7 @@ function parseNotice(request: NextRequest): AdminNotice | undefined {
  * GET /admin
  * - Missing/short ADMIN_PASSWORD -> 503 (fail-closed)
  * - Missing/invalid athar_admin cookie -> 401 + login form
- * - Valid cookie -> 200 + cafés overview, pilot café form, and QR batches
+ * - Valid cookie -> 200 + pack orders, cafés overview, pilot café form, and QR batches
  */
 export async function GET(request: NextRequest) {
   if (!isAdminConfigured()) {
