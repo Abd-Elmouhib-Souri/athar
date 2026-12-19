@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # HTTP invariants for /dashboard/[cafeId]: auth gate (401 + login screen),
 # forged owner cookie rejection on /settings, CSRF on /login, /settings and
-# /logout, and strict CSP + X-Frame-Options headers.
+# /logout, strict CSP + X-Frame-Options, read-only/edit settings toggle, and
+# visual design picker.
 
 set -uo pipefail
 
@@ -58,12 +59,41 @@ assert_status "POST /dashboard/[cafeId]/login valid owner PIN returns 303" "303"
 
 OWNER_COOKIE="$(extract_cookie "athar_owner")"
 if [[ -n "${OWNER_COOKIE}" ]]; then
+  # 6. Default GET -> settings in read-only mode (Modifier link, no Enregistrer button).
   http_request GET "/dashboard/${TEST_CAFE_ID}" \
     -H "Cookie: athar_owner=${OWNER_COOKIE}"
   assert_status "GET /dashboard/[cafeId] with valid session cookie returns 200" "200"
   assert_body_contains "Authenticated dashboard renders PIN du jour" "PIN du jour"
+  assert_body_contains "Settings card has id=settings" 'id="settings"'
+  assert_body_contains "Default settings mode shows Modifier link" "?edit=settings#settings"
+  assert_body_not_contains "Default settings mode hides Enregistrer button" ">Enregistrer<"
+  assert_body_not_contains "Default settings mode hides recompense_label input" 'name="recompense_label"'
   assert_header_contains "Authenticated dashboard sets CSP" "content-security-policy" "frame-ancestors 'none'"
   assert_header_contains "Authenticated dashboard sets X-Frame-Options: DENY" "x-frame-options" "DENY"
+
+  # 7. ?edit=settings -> displays editable form with Enregistrer and Annuler.
+  http_request GET "/dashboard/${TEST_CAFE_ID}?edit=settings" \
+    -H "Cookie: athar_owner=${OWNER_COOKIE}"
+  assert_status "GET /dashboard/[cafeId]?edit=settings returns 200" "200"
+  assert_body_contains "Edit mode renders recompense_label input" 'name="recompense_label"'
+  assert_body_contains "Edit mode renders Enregistrer button" ">Enregistrer<"
+  assert_body_contains "Edit mode renders Annuler link" "#settings\">Annuler</a>"
+
+  # 8. POST /settings success -> 303 ?saved=1#settings -> returns to read-only mode.
+  http_request POST "/dashboard/${TEST_CAFE_ID}/settings" \
+    -H "Origin: ${TEST_BASE_URL}" \
+    -H "Cookie: athar_owner=${OWNER_COOKIE}" \
+    --data-urlencode "nom=Café Pilote" \
+    --data-urlencode "recompense_label=1 Espresso offert" \
+    -d "seuil_tampons=5"
+  assert_status "POST /dashboard/[cafeId]/settings saves and redirects (303)" "303"
+  assert_header_contains "Settings save redirects to ?saved=1#settings" "location" "?saved=1#settings"
+
+  http_request GET "/dashboard/${TEST_CAFE_ID}?saved=1" \
+    -H "Cookie: athar_owner=${OWNER_COOKIE}"
+  assert_status "GET /dashboard/[cafeId]?saved=1 returns 200 in read-only mode" "200"
+  assert_body_contains "Saved confirmation banner displayed" "Réglages enregistrés."
+  assert_body_not_contains "After save settings returns to read-only (no Enregistrer)" ">Enregistrer<"
 else
   fail "POST /dashboard/[cafeId]/login sets athar_owner cookie" "cookie missing from Set-Cookie"
 fi
