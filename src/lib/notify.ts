@@ -14,6 +14,8 @@ export type TelegramOrderPayload = {
   snapshot_reward: string;
   snapshot_threshold: number;
   snapshot_telephone: string | null;
+  design_id?: string | null;
+  design_title_snapshot?: string | null;
 };
 
 export type NotifyResult = { ok: true } | { ok: false; error: string };
@@ -52,6 +54,9 @@ export async function sendTelegramOrderAlert(
     `Pack : ${order.quantity} dessins · ${themeLabel} · ${order.pack_format}`,
     `Impression : ${order.snapshot_reward} (${order.snapshot_threshold} tampons)`,
   ];
+  if (order.design_title_snapshot) {
+    lines.push(`Modèle : ${order.design_title_snapshot}`);
+  }
   if (order.snapshot_telephone) {
     lines.push(`WhatsApp : +${order.snapshot_telephone}`);
   }

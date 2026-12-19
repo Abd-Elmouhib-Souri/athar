@@ -29,6 +29,17 @@ export type AdminBatchRow = {
   last_used_at: string | null;
 };
 
+export type AdminDesignRow = {
+  id: string;
+  title: string;
+  theme: string;
+  format: string;
+  storage_path: string;
+  mime_type: string;
+  active: boolean;
+  created_at: string;
+};
+
 export type AdminOrderRow = {
   id: string;
   cafe_id: string;
@@ -40,6 +51,10 @@ export type AdminOrderRow = {
   snapshot_reward: string;
   snapshot_threshold: number;
   snapshot_telephone: string | null;
+  design_id: string | null;
+  design_title_snapshot: string | null;
+  design_storage_path: string | null;
+  design_mime_type: string | null;
   status: string;
   batch_id: string | null;
   notified_at: string | null;
@@ -52,6 +67,7 @@ export type AdminOverview = {
   cafes: AdminCafeRow[];
   batches: AdminBatchRow[];
   orders: AdminOrderRow[];
+  designs: AdminDesignRow[];
 };
 
 export type AdminNotice = {
@@ -104,11 +120,19 @@ h2{font-size:1.05rem;margin:0 0 12px;color:var(--cream)}
 .stats{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 0;font-size:.86rem;color:var(--muted)}
 .stats strong{color:var(--cream)}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.design-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:14px}
+.design-tile{padding:12px;border-radius:16px;border:1px solid var(--line);background:rgba(14,22,32,.55);display:flex;flex-direction:column;gap:8px}
+.design-thumb{width:100%;aspect-ratio:3/4;object-fit:contain;border-radius:10px;background:#fff;padding:4px;border:1px solid var(--line)}
+.order-design{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.order-design img{width:42px;height:56px;object-fit:contain;border-radius:6px;background:#fff;padding:2px}
+.gen-box{margin-top:12px;padding:12px;border-radius:14px;background:rgba(237,92,69,.08);border:1px solid rgba(237,92,69,.35)}
+.gen-grid{display:grid;grid-template-columns:minmax(110px,140px) 1fr auto;gap:10px;align-items:end}
+@media (max-width:640px){.gen-grid{grid-template-columns:1fr}}
 label{display:block;font-size:.85rem;color:var(--muted);margin:0 0 5px}
-input{display:block;width:100%;padding:12px 14px;font-size:1rem;color:var(--cream);background:rgba(14,22,32,.6);
+input,select{display:block;width:100%;padding:11px 12px;font-size:.96rem;color:var(--cream);background:rgba(14,22,32,.75);
 border:1px solid var(--line);border-radius:12px;outline:none}
-input:focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(237,92,69,.28)}
+input:focus,select:focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(237,92,69,.28)}
 button,.btn{display:inline-block;padding:10px 16px;font-size:.92rem;font-weight:700;border-radius:12px;text-decoration:none;cursor:pointer;border:0}
 button.primary{color:var(--navy);background:var(--coral)}
 button.secondary,.btn{color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line)}
@@ -122,8 +146,10 @@ details.confirm summary{display:inline-block;padding:8px 12px;border-radius:10px
 color:var(--err);border:1px solid rgba(255,142,122,.45);cursor:pointer;list-style:none}
 details.confirm summary::-webkit-details-marker{display:none}
 details.confirm[open]{padding:12px;border-radius:12px;border:1px solid rgba(255,142,122,.4);background:rgba(237,92,69,.08)}
+details.cli-opt{margin-top:8px}
+details.cli-opt summary{font-size:.82rem;color:var(--muted);cursor:pointer}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;word-break:break-all}
-.cmd{display:block;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(14,22,32,.75);border:1px solid var(--line);color:var(--cream)}
+.cmd{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(14,22,32,.75);border:1px solid var(--line);color:var(--cream)}
 form.inline{display:inline;margin:0}
 `;
 
@@ -218,9 +244,40 @@ function renderOrderCard(o: AdminOrderRow): string {
 </form>`
     : "";
 
-  const cliHint =
+  const designPreview =
+    o.design_id || o.design_title_snapshot
+      ? `<div class="order-design">
+${o.design_id ? `<img src="/designs/${encodeURIComponent(o.design_id)}/image" alt="${escapeHtml(o.design_title_snapshot ?? "Modèle")}">` : ""}
+<div><span class="muted">Modèle choisi :</span><br><strong dir="auto">${escapeHtml(o.design_title_snapshot ?? "Modèle catalogue")}</strong></div>
+</div>`
+      : "";
+
+  const generateBlock =
     !o.batch_id && (o.status === "pending" || o.status === "in_progress")
-      ? `<code class="cmd mono" dir="ltr">python qr/generate_batch.py --order-id ${escapeHtml(o.id)}</code>`
+      ? `<div class="gen-box">
+<form method="post" action="/admin/orders/${encodeURIComponent(o.id)}/generate">
+<div class="gen-grid">
+<div>
+<label for="qty-${escapeHtml(o.id)}">Nombre de QR</label>
+<input id="qty-${escapeHtml(o.id)}" type="number" name="quantity" dir="ltr" min="1" max="500" value="${escapeHtml(o.quantity)}" required>
+</div>
+<div>
+<label for="layout-${escapeHtml(o.id)}">Mise en page</label>
+<select id="layout-${escapeHtml(o.id)}" name="layout">
+<option value="front_footer" selected>Recto avec bandeau (recommandé)</option>
+<option value="duplex">Recto-Verso (dessin face / QR dos)</option>
+</select>
+</div>
+<div>
+<button type="submit" class="primary">Générer et télécharger le PDF</button>
+</div>
+</div>
+</form>
+<details class="cli-opt">
+<summary>Option CLI locale</summary>
+<code class="cmd mono" dir="ltr">python qr/generate_batch.py --order-id ${escapeHtml(o.id)}</code>
+</details>
+</div>`
       : o.batch_id
         ? `<p class="muted">Lot lié : <span class="mono" dir="ltr">${escapeHtml(o.batch_id)}</span></p>`
         : "";
@@ -240,12 +297,12 @@ function renderOrderCard(o: AdminOrderRow): string {
   if (o.status === "pending") {
     nextActionForm = `<form class="inline" method="post" action="/admin/orders/${encodeURIComponent(o.id)}/status">
 <input type="hidden" name="status" value="in_progress">
-<button type="submit" class="primary">Passer en préparation</button>
+<button type="submit" class="secondary">Passer en préparation</button>
 </form>`;
   } else if (o.status === "in_progress") {
     nextActionForm = `<form class="inline" method="post" action="/admin/orders/${encodeURIComponent(o.id)}/status">
 <input type="hidden" name="status" value="ready">
-<button type="submit" class="primary">Marquer prêt</button>
+<button type="submit" class="secondary">Marquer prêt</button>
 </form>`;
   } else if (o.status === "ready") {
     nextActionForm = `<form class="inline" method="post" action="/admin/orders/${encodeURIComponent(o.id)}/status">
@@ -279,14 +336,35 @@ function renderOrderCard(o: AdminOrderRow): string {
 <span>Pack : <strong>${escapeHtml(o.quantity)} dessins · ${escapeHtml(themeLabel)} · ${escapeHtml(o.pack_format)}</strong></span>
 <span>Snapshot : <strong dir="auto">${escapeHtml(o.snapshot_reward)}</strong> (<strong>${escapeHtml(o.snapshot_threshold)}</strong> tampons)</span>
 </div>
+${designPreview}
 ${notesHtml}
-${cliHint}
+${generateBlock}
 <div class="actions">
 ${nextActionForm}
 ${waButton}
 ${retryNotifyForm}
 </div>
 ${cancelControl}
+</article>`;
+}
+
+function renderDesignTile(d: AdminDesignRow): string {
+  const themeLabel = PACK_THEME_LABELS[d.theme] ?? d.theme;
+  const badge = d.active
+    ? `<span class="badge on">Actif</span>`
+    : `<span class="badge off">Masqué</span>`;
+  const nextActive = d.active ? "0" : "1";
+  const btnLabel = d.active ? "Masquer" : "Activer";
+  const btnClass = d.active ? "danger" : "secondary";
+
+  return `<article class="design-tile">
+<img class="design-thumb" src="/designs/${encodeURIComponent(d.id)}/image" alt="${escapeHtml(d.title)}" loading="lazy">
+<div><strong dir="auto">${escapeHtml(d.title)}</strong></div>
+<div class="row"><span class="muted">${escapeHtml(themeLabel)} · ${escapeHtml(d.format)}</span>${badge}</div>
+<form class="inline" method="post" action="/admin/designs/${encodeURIComponent(d.id)}/toggle">
+<input type="hidden" name="active" value="${nextActive}">
+<button type="submit" class="${btnClass}" style="width:100%">${btnLabel}</button>
+</form>
 </article>`;
 }
 
@@ -365,6 +443,11 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
       ? `<div class="list">${overview.orders.map(renderOrderCard).join("")}</div>`
       : `<p class="muted">Aucune commande de paquet pour le moment.</p>`;
 
+  const designsList =
+    overview.designs.length > 0
+      ? `<div class="design-grid">${overview.designs.map(renderDesignTile).join("")}</div>`
+      : `<p class="muted">Aucun modèle enregistré dans le catalogue.</p>`;
+
   const cafesList =
     overview.cafes.length > 0
       ? `<div class="list">${overview.cafes.map(renderCafeCard).join("")}</div>`
@@ -388,6 +471,41 @@ ${noticeHtml}
 <section class="card">
 <h2>Commandes de paquets (${escapeHtml(overview.orders.length)})</h2>
 ${ordersList}
+</section>
+
+<section class="card">
+<h2>Catalogue de dessins (${escapeHtml(overview.designs.length)})</h2>
+<form method="post" action="/admin/designs" enctype="multipart/form-data">
+<div class="grid">
+<div>
+<label for="design_title">Nom du modèle</label>
+<input id="design_title" name="title" dir="auto" required maxlength="80" placeholder="Mandala Café Sidi Bou">
+</div>
+<div>
+<label for="design_theme">Thème</label>
+<select id="design_theme" name="theme" required>
+<option value="cafe_chill">Café Chill</option>
+<option value="mandala">Mandala</option>
+<option value="enfants">Enfants</option>
+<option value="mixte">Mixte</option>
+</select>
+</div>
+<div>
+<label for="design_format">Format</label>
+<select id="design_format" name="format" required>
+<option value="A4" selected>A4</option>
+<option value="A5">A5</option>
+<option value="A3">A3</option>
+</select>
+</div>
+<div>
+<label for="design_file">Fichier dessin (PNG/JPEG, 3,5 Mo max)</label>
+<input id="design_file" type="file" name="file" accept="image/png,image/jpeg" required>
+</div>
+</div>
+<button type="submit" class="primary full">Ajouter au catalogue</button>
+</form>
+${designsList}
 </section>
 
 <section class="card">
