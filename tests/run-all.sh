@@ -15,6 +15,7 @@ SUITES=(
   "redeem.test.sh"
   "dashboard.test.sh"
   "delete.test.sh"
+  "admin.test.sh"
 )
 
 FAILED_SUITES=0
