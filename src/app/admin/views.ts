@@ -12,6 +12,7 @@ export type AdminCafeRow = {
   recompense_label: string;
   seuil_tampons: number;
   actif: boolean;
+  onboarding_status?: string;
   telephone: string | null;
   stamps_count: number;
   rewards_count: number;
@@ -43,6 +44,8 @@ export type AdminDesignRow = {
 export type AdminOrderRow = {
   id: string;
   cafe_id: string;
+  cafe_actif?: boolean;
+  cafe_onboarding_status?: string;
   pack_theme: string;
   pack_format: string;
   quantity: number;
@@ -68,6 +71,9 @@ export type AdminOverview = {
   batches: AdminBatchRow[];
   orders: AdminOrderRow[];
   designs: AdminDesignRow[];
+  invite_code: string;
+  invite_url: string;
+  invite_qr_svg: string;
 };
 
 export type AdminNotice = {
@@ -150,6 +156,12 @@ details.cli-opt{margin-top:8px}
 details.cli-opt summary{font-size:.82rem;color:var(--muted);cursor:pointer}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;word-break:break-all}
 .cmd{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(14,22,32,.75);border:1px solid var(--line);color:var(--cream)}
+.qr-wrap{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.qr-box{flex:none;width:200px;height:200px;padding:10px;border-radius:16px;background:#fff;display:grid;place-items:center;border:1px solid var(--line)}
+.qr-box svg{width:100%;height:100%;display:block}
+.qr-meta{flex:1;min-width:220px}
+.badge.waiting{color:#FFD08A;border-color:rgba(255,208,138,.5);background:rgba(255,208,138,.08)}
+.warn-box{margin-top:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,208,138,.45);background:rgba(255,208,138,.08);color:#FFD08A;font-size:.88rem;font-weight:600}
 form.inline{display:inline;margin:0}
 `;
 
@@ -252,9 +264,19 @@ ${o.design_id ? `<img src="/designs/${encodeURIComponent(o.design_id)}/image" al
 </div>`
       : "";
 
+  const cafeNotApproved =
+    (o.cafe_onboarding_status && o.cafe_onboarding_status !== "approved") ||
+    o.cafe_actif === false;
+
   const generateBlock =
     !o.batch_id && (o.status === "pending" || o.status === "in_progress")
-      ? `<div class="gen-box">
+      ? cafeNotApproved
+        ? `<div class="warn-box">${
+            o.cafe_onboarding_status === "pending"
+              ? "Café en attente de validation : validez et activez d'abord ce café ci-dessus avant de générer le PDF."
+              : "Café inactif ou refusé : la génération PDF est bloquée."
+          }</div>`
+        : `<div class="gen-box">
 <form method="post" action="/admin/orders/${encodeURIComponent(o.id)}/generate">
 <div class="gen-grid">
 <div>
@@ -368,20 +390,74 @@ function renderDesignTile(d: AdminDesignRow): string {
 </article>`;
 }
 
+function renderPendingCafeCard(c: AdminCafeRow, orders: AdminOrderRow[]): string {
+  const safeLogo = safeHttpsUrl(c.logo_url);
+  const logoImg = safeLogo
+    ? `<img src="${escapeHtml(safeLogo)}" alt="" width="36" height="36">`
+    : "";
+
+  let waHtml = `<span class="muted">WhatsApp : non renseigné</span>`;
+  if (c.telephone && /^216[0-9]{8}$/.test(c.telephone)) {
+    const waHref = `https://wa.me/${c.telephone}`;
+    waHtml = `<a class="btn wa" href="${escapeHtml(waHref)}" target="_blank" rel="noopener noreferrer">WhatsApp +${escapeHtml(c.telephone)}</a>`;
+  }
+
+  const initialOrder = orders.find((o) => o.cafe_id === c.id && o.status !== "cancelled");
+  const initialOrderHtml = initialOrder
+    ? `<div class="stats" dir="ltr">
+<span>1re commande : <strong>${escapeHtml(initialOrder.quantity)} dessins · ${escapeHtml(PACK_THEME_LABELS[initialOrder.pack_theme] ?? initialOrder.pack_theme)} · ${escapeHtml(initialOrder.pack_format)}</strong>${initialOrder.design_title_snapshot ? ` · Modèle : <strong dir="auto">${escapeHtml(initialOrder.design_title_snapshot)}</strong>` : ""}</span>
+<span class="mono">${escapeHtml(initialOrder.id)}</span>
+</div>`
+    : `<p class="muted" style="margin:8px 0 0">Aucune commande initiale envoyée pour l'instant.</p>`;
+
+  return `<article class="item">
+<div class="row">
+<div class="cafe-head">${logoImg}<div><strong dir="auto">${escapeHtml(c.nom)}</strong> <span class="badge waiting">En attente</span></div></div>
+<span class="muted">Seuil : <strong dir="ltr">${escapeHtml(c.seuil_tampons)}</strong> · <span dir="auto">${escapeHtml(c.recompense_label)}</span></span>
+</div>
+${initialOrderHtml}
+<div class="actions">
+<form class="inline" method="post" action="/admin/cafes/${encodeURIComponent(c.id)}/approve">
+<button type="submit" class="primary">Valider et activer</button>
+</form>
+${waHtml}
+<a class="btn" href="/dashboard/${encodeURIComponent(c.id)}">Voir le dashboard</a>
+</div>
+<details class="confirm">
+<summary>Refuser</summary>
+<p class="muted">Le café passera au statut « Refusé », restera inactif et ses commandes en attente seront annulées.</p>
+<form method="post" action="/admin/cafes/${encodeURIComponent(c.id)}/reject">
+<button type="submit" class="danger">Confirmer le refus</button>
+</form>
+</details>
+</article>`;
+}
+
 function renderCafeCard(c: AdminCafeRow): string {
   const safeLogo = safeHttpsUrl(c.logo_url);
   const logoImg = safeLogo
     ? `<img src="${escapeHtml(safeLogo)}" alt="" width="36" height="36">`
     : "";
-  const statusBadge = c.actif
-    ? `<span class="badge on">Actif</span>`
-    : `<span class="badge off">Désactivé</span>`;
+  const isRejected = c.onboarding_status === "rejected";
+  const statusBadge = isRejected
+    ? `<span class="badge off">Refusé</span>`
+    : c.actif
+      ? `<span class="badge on">Actif</span>`
+      : `<span class="badge off">Désactivé</span>`;
   const nextActif = c.actif ? "0" : "1";
   const toggleLabel = c.actif ? "Désactiver" : "Activer";
   const toggleClass = c.actif ? "danger" : "secondary";
   const phoneSpan = c.telephone
     ? `<span>WhatsApp : <strong>+${escapeHtml(c.telephone)}</strong></span>`
     : "";
+  const actionForm = isRejected
+    ? `<form class="inline" method="post" action="/admin/cafes/${encodeURIComponent(c.id)}/approve">
+<button type="submit" class="secondary">Valider et activer</button>
+</form>`
+    : `<form class="inline" method="post" action="/admin/cafes/${encodeURIComponent(c.id)}">
+<input type="hidden" name="actif" value="${nextActif}">
+<button type="submit" class="${toggleClass}">${toggleLabel}</button>
+</form>`;
 
   return `<article class="item">
 <div class="row">
@@ -397,10 +473,7 @@ ${phoneSpan}
 </div>
 <div class="actions">
 <a class="btn" href="/dashboard/${encodeURIComponent(c.id)}">Ouvrir le dashboard</a>
-<form class="inline" method="post" action="/admin/cafes/${encodeURIComponent(c.id)}">
-<input type="hidden" name="actif" value="${nextActif}">
-<button type="submit" class="${toggleClass}">${toggleLabel}</button>
-</form>
+${actionForm}
 </div>
 </article>`;
 }
@@ -438,6 +511,33 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
     ? `<p class="notice ${notice.kind === "ok" ? "ok" : "err"}">${escapeHtml(notice.text)}</p>`
     : "";
 
+  const pendingCafes = overview.cafes.filter((c) => c.onboarding_status === "pending");
+  const managedCafes = overview.cafes.filter((c) => c.onboarding_status !== "pending");
+
+  const pendingList =
+    pendingCafes.length > 0
+      ? `<div class="list">${pendingCafes.map((c) => renderPendingCafeCard(c, overview.orders)).join("")}</div>`
+      : `<p class="muted">Aucune demande d'inscription en attente.</p>`;
+
+  const inviteCard = `<section class="card">
+<h2>QR d'inscription gérant (terrain)</h2>
+<p class="muted">Faites scanner ce QR code au gérant sur place pour qu'il crée son espace café et choisisse son premier modèle.</p>
+<div class="qr-wrap">
+<div class="qr-box" aria-label="QR code d'inscription gérant">${overview.invite_qr_svg}</div>
+<div class="qr-meta">
+<p class="muted" style="margin:0 0 6px">Lien d'invitation actif :</p>
+<code class="cmd mono" dir="ltr">${escapeHtml(overview.invite_url)}</code>
+<details class="confirm">
+<summary>Régénérer le QR</summary>
+<p class="muted">L'ancien QR code et l'ancien lien d'invitation seront immédiatement invalidés. Les cafés déjà inscrits restent intacts.</p>
+<form method="post" action="/admin/invite/rotate">
+<button type="submit" class="danger">Confirmer la régénération</button>
+</form>
+</details>
+</div>
+</div>
+</section>`;
+
   const ordersList =
     overview.orders.length > 0
       ? `<div class="list">${overview.orders.map(renderOrderCard).join("")}</div>`
@@ -449,8 +549,8 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
       : `<p class="muted">Aucun modèle enregistré dans le catalogue.</p>`;
 
   const cafesList =
-    overview.cafes.length > 0
-      ? `<div class="list">${overview.cafes.map(renderCafeCard).join("")}</div>`
+    managedCafes.length > 0
+      ? `<div class="list">${managedCafes.map(renderCafeCard).join("")}</div>`
       : `<p class="muted">Aucun café enregistré pour le moment.</p>`;
 
   const batchesList =
@@ -467,6 +567,13 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
 </form>
 </header>
 ${noticeHtml}
+
+${inviteCard}
+
+<section class="card">
+<h2>Demandes d'inscription en attente (${escapeHtml(pendingCafes.length)})</h2>
+${pendingList}
+</section>
 
 <section class="card">
 <h2>Commandes de paquets (${escapeHtml(overview.orders.length)})</h2>
@@ -509,7 +616,7 @@ ${designsList}
 </section>
 
 <section class="card">
-<h2>Cafés (${escapeHtml(overview.cafes.length)})</h2>
+<h2>Cafés (${escapeHtml(managedCafes.length)})</h2>
 ${cafesList}
 </section>
 

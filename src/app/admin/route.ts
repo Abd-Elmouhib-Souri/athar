@@ -18,6 +18,12 @@ function parseNotice(request: NextRequest): AdminNotice | undefined {
       return { kind: "ok", text: "Café pilote créé avec succès." };
     case "cafe_updated":
       return { kind: "ok", text: "Statut du café mis à jour." };
+    case "cafe_approved":
+      return { kind: "ok", text: "Café validé et activé avec succès." };
+    case "cafe_rejected":
+      return { kind: "ok", text: "Demande d'inscription refusée et commandes en attente annulées." };
+    case "invite_rotated":
+      return { kind: "ok", text: "Nouveau QR d'invitation généré. L'ancien lien est invalidé." };
     case "order_updated":
       return { kind: "ok", text: "Statut de la commande mis à jour." };
     case "order_notified":
