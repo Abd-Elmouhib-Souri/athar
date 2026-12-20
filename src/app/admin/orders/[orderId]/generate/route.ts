@@ -21,6 +21,8 @@ type OrderDetail = {
   id: string;
   cafe_id: string;
   cafe_actif: boolean;
+  cafe_onboarding_status?: string;
+  onboarding_status?: string;
   pack_theme: string;
   pack_format: string;
   quantity: number;
@@ -113,6 +115,15 @@ export async function POST(
         ),
         409,
       );
+    }
+    const onboardingStatus =
+      order.cafe_onboarding_status ?? order.onboarding_status ?? "approved";
+    if (onboardingStatus !== "approved") {
+      const msg =
+        onboardingStatus === "pending"
+          ? "Ce café est encore en attente de validation. Validez et activez d'abord le café dans « Demandes d'inscription en attente » avant de générer le PDF."
+          : "La demande d'inscription de ce café a été refusée. Génération PDF impossible.";
+      return adminHtml(adminMessageView("Café non validé", msg), 409);
     }
     if (!order.cafe_actif) {
       return adminHtml(

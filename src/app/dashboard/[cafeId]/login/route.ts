@@ -5,7 +5,7 @@ import { redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { cookieOptions, loadCafe, sameOrigin, UUID_RE } from "../data";
-import { html, loginView, messageView, serverError, type Cafe } from "../views";
+import { html, loginView, messageView, rejectedView, serverError, type Cafe } from "../views";
 
 type VerifyResult =
   | { status: "ok" }
@@ -33,6 +33,7 @@ export async function POST(
     const cafe = await loadCafe(cafeId);
     if (!cafe) return notFound();
     brand = cafe;
+    if (cafe.onboarding_status === "rejected") return html(rejectedView(cafe), 403);
 
     const form = await request.formData();
     const raw = form.get("pin");

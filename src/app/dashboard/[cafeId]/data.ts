@@ -13,7 +13,9 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export async function loadCafe(cafeId: string): Promise<Cafe | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("cafes")
-    .select("id, nom, logo_url, recompense_label, seuil_tampons, pin_du_jour, telephone")
+    .select(
+      "id, nom, logo_url, recompense_label, seuil_tampons, pin_du_jour, telephone, actif, onboarding_status",
+    )
     .eq("id", cafeId)
     .maybeSingle();
   if (error) throw error;

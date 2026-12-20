@@ -8,7 +8,15 @@ import {
   loadStats,
   UUID_RE,
 } from "./data";
-import { dashboardView, html, loginView, messageView, serverError, type Cafe } from "./views";
+import {
+  dashboardView,
+  html,
+  loginView,
+  messageView,
+  rejectedView,
+  serverError,
+  type Cafe,
+} from "./views";
 
 const notFound = () => html(messageView("Café introuvable", "Vérifiez le lien."), 404);
 
@@ -47,6 +55,11 @@ function parseOrderNotice(code: string | null): { kind: "ok" | "err"; text: stri
       };
     case "cafe_inactive":
       return { kind: "err", text: "Votre programme de fidélité est actuellement désactivé." };
+    case "onboarding_limit":
+      return {
+        kind: "err",
+        text: "Votre première demande de paquet est déjà transmise et attend la validation d'Athar.",
+      };
     default:
       return undefined;
   }
@@ -69,6 +82,10 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/dashb
     if (!cafe) return notFound();
     brand = cafe;
 
+    if (cafe.onboarding_status === "rejected") {
+      return html(rejectedView(cafe), 403);
+    }
+
     // Nothing but the café's public branding is shown before login.
     if (!isOwner(request, cafeId)) return html(loginView(cafe), 401);
 
@@ -90,11 +107,17 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/dashb
         : undefined;
 
     const orderNotice = parseOrderNotice(paramsQ.get("order"));
+    const publicBaseUrl =
+      process.env.PUBLIC_BASE_URL?.trim() ||
+      process.env.APP_BASE_URL?.trim() ||
+      process.env.APP_ORIGIN?.trim() ||
+      undefined;
 
     return html(
       dashboardView(cafe, stats, settingsNotice, orders, orderNotice, {
         editSettings,
         activeDesigns,
+        publicBaseUrl,
       }),
       200,
     );

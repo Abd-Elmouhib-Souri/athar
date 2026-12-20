@@ -17,6 +17,7 @@ SUITES=(
   "delete.test.sh"
   "admin.test.sh"
   "orders.test.sh"
+  "onboarding.test.sh"
 )
 
 FAILED_SUITES=0
