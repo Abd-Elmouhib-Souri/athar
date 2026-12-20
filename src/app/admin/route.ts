@@ -34,6 +34,8 @@ function parseNotice(request: NextRequest): AdminNotice | undefined {
       return { kind: "ok", text: "Modèle ajouté au catalogue." };
     case "design_updated":
       return { kind: "ok", text: "Statut du modèle mis à jour." };
+    case "design_renamed":
+      return { kind: "ok", text: "Modèle renommé et mis à jour." };
     case "batch_revoked": {
       const raw = request.nextUrl.searchParams.get("deleted") ?? "0";
       const deleted = /^\d+$/.test(raw) ? raw : "0";
