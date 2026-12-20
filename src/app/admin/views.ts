@@ -2,6 +2,15 @@
 // matching the Athar visual identity (#0E1620, #EFE8DA, #ED5C45).
 
 import { buildWhatsAppOrderUrl, ORDER_STATUS_LABELS, PACK_THEME_LABELS } from "@/lib/phone";
+import {
+  buildAdminShopConfirmWhatsAppUrl,
+  formatMillimes,
+  formatMillimesInput,
+  SHOP_CATEGORIES,
+  SHOP_CATEGORY_LABELS,
+  SHOP_FORMATS,
+  SHOP_ORDER_STATUS_LABELS,
+} from "@/lib/shop";
 
 import { escapeHtml } from "../s/[token]/views";
 
@@ -66,11 +75,45 @@ export type AdminOrderRow = {
   updated_at: string;
 };
 
+export type AdminShopProductRow = {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  format: string;
+  price_millimes: number;
+  storage_path: string;
+  mime_type: string;
+  active: boolean;
+  created_at: string;
+};
+
+export type AdminShopOrderRow = {
+  id: string;
+  reference: string;
+  product_id: string | null;
+  product_title_snapshot: string;
+  product_format_snapshot: string;
+  unit_price_millimes: number;
+  quantity: number;
+  total_millimes: number;
+  customer_name: string;
+  customer_phone: string;
+  governorate: string;
+  address: string;
+  notes: string;
+  status: string;
+  alert_sent: boolean;
+  created_at: string;
+};
+
 export type AdminOverview = {
   cafes: AdminCafeRow[];
   batches: AdminBatchRow[];
   orders: AdminOrderRow[];
   designs: AdminDesignRow[];
+  shop_products: AdminShopProductRow[];
+  shop_orders: AdminShopOrderRow[];
   invite_code: string;
   invite_url: string;
   invite_qr_svg: string;
@@ -120,7 +163,7 @@ h2{font-size:1.05rem;margin:0 0 12px;color:var(--cream)}
 .cafe-head{display:flex;align-items:center;gap:10px}
 .cafe-head img{border-radius:50%;object-fit:cover;border:1px solid var(--line)}
 .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:700;border:1px solid var(--line)}
-.badge.on,.badge.ready,.badge.delivered{color:var(--ok);border-color:rgba(108,224,138,.45)}
+.badge.on,.badge.ready,.badge.delivered,.badge.confirmed,.badge.shipped{color:var(--ok);border-color:rgba(108,224,138,.45)}
 .badge.off,.badge.cancelled,.badge.alert-err{color:var(--err);border-color:rgba(255,142,122,.45)}
 .badge.pending,.badge.in_progress{color:var(--cream);border-color:rgba(239,232,218,.4)}
 .stats{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 0;font-size:.86rem;color:var(--muted)}
@@ -136,9 +179,9 @@ h2{font-size:1.05rem;margin:0 0 12px;color:var(--cream)}
 .gen-grid{display:grid;grid-template-columns:minmax(110px,140px) 1fr auto;gap:10px;align-items:end}
 @media (max-width:640px){.gen-grid{grid-template-columns:1fr}}
 label{display:block;font-size:.85rem;color:var(--muted);margin:0 0 5px}
-input,select{display:block;width:100%;padding:11px 12px;font-size:.96rem;color:var(--cream);background:rgba(14,22,32,.75);
-border:1px solid var(--line);border-radius:12px;outline:none}
-input:focus,select:focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(237,92,69,.28)}
+input,select,textarea{display:block;width:100%;padding:11px 12px;font-size:.96rem;color:var(--cream);background:rgba(14,22,32,.75);
+border:1px solid var(--line);border-radius:12px;outline:none;font-family:inherit}
+input:focus,select:focus,textarea:focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(237,92,69,.28)}
 button,.btn{display:inline-block;padding:10px 16px;font-size:.92rem;font-weight:700;border-radius:12px;text-decoration:none;cursor:pointer;border:0}
 button.primary{color:var(--navy);background:var(--coral)}
 button.secondary,.btn{color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line)}
@@ -377,6 +420,128 @@ ${cancelControl}
 </article>`;
 }
 
+function renderShopProductTile(p: AdminShopProductRow): string {
+  const catLabel = SHOP_CATEGORY_LABELS[p.category] ?? p.category;
+  const badge = p.active
+    ? `<span class="badge on">Actif</span>`
+    : `<span class="badge off">Masqué</span>`;
+  const nextActive = p.active ? "0" : "1";
+  const btnLabel = p.active ? "Masquer" : "Activer";
+  const btnClass = p.active ? "danger" : "secondary";
+
+  const catOptions = SHOP_CATEGORIES.map(
+    (c) =>
+      `<option value="${c}"${p.category === c ? " selected" : ""}>${escapeHtml(SHOP_CATEGORY_LABELS[c] ?? c)}</option>`,
+  ).join("");
+  const fmtOptions = SHOP_FORMATS.map(
+    (f) => `<option value="${f}"${p.format === f ? " selected" : ""}>${escapeHtml(f)}</option>`,
+  ).join("");
+
+  return `<article class="design-tile">
+<img class="design-thumb" src="/boutique/images/${encodeURIComponent(p.id)}" alt="${escapeHtml(p.title)}" loading="lazy">
+<div><strong dir="auto">${escapeHtml(p.title)}</strong></div>
+<div class="row"><span class="muted">${escapeHtml(catLabel)} · ${escapeHtml(p.format)}</span><strong>${escapeHtml(formatMillimes(p.price_millimes))}</strong></div>
+<div class="row">${badge}<a class="muted" href="/boutique/${encodeURIComponent(p.id)}" target="_blank" rel="noopener noreferrer">Fiche publique</a></div>
+<details class="edit-design">
+<summary>Modifier</summary>
+<form method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/update">
+<div class="edit-fields">
+<div>
+<label for="sp-title-${escapeHtml(p.id)}">Nom de l'article</label>
+<input id="sp-title-${escapeHtml(p.id)}" name="title" dir="auto" required minlength="2" maxlength="100" value="${escapeHtml(p.title)}">
+</div>
+<div>
+<label for="sp-cat-${escapeHtml(p.id)}">Catégorie</label>
+<select id="sp-cat-${escapeHtml(p.id)}" name="category" required>${catOptions}</select>
+</div>
+<div>
+<label for="sp-fmt-${escapeHtml(p.id)}">Format</label>
+<select id="sp-fmt-${escapeHtml(p.id)}" name="format" required>${fmtOptions}</select>
+</div>
+<div>
+<label for="sp-price-${escapeHtml(p.id)}">Prix (DT)</label>
+<input id="sp-price-${escapeHtml(p.id)}" name="price_dt" type="text" dir="ltr" inputmode="decimal" required value="${escapeHtml(formatMillimesInput(p.price_millimes))}">
+</div>
+<div>
+<label for="sp-desc-${escapeHtml(p.id)}">Description</label>
+<textarea id="sp-desc-${escapeHtml(p.id)}" name="description" dir="auto" maxlength="500" rows="2">${escapeHtml(p.description)}</textarea>
+</div>
+<button type="submit" class="primary" style="width:100%">Enregistrer</button>
+</div>
+</form>
+</details>
+<form class="inline" method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/toggle">
+<input type="hidden" name="active" value="${nextActive}">
+<button type="submit" class="${btnClass}" style="width:100%">${btnLabel}</button>
+</form>
+</article>`;
+}
+
+function renderShopOrderCard(o: AdminShopOrderRow): string {
+  const statusLabel = SHOP_ORDER_STATUS_LABELS[o.status] ?? o.status;
+  const statusClass = /^[a-z_]+$/.test(o.status) ? o.status : "pending";
+  const alertBadge = o.alert_sent
+    ? `<span class="badge on">Alerte envoyée</span>`
+    : `<span class="badge alert-err">Alerte non envoyée</span>`;
+
+  const waUrl = buildAdminShopConfirmWhatsAppUrl(o);
+  const waButton = waUrl
+    ? `<a class="btn wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">Confirmer sur WhatsApp</a>`
+    : "";
+
+  let nextAction = "";
+  if (o.status === "pending") {
+    nextAction = `<form class="inline" method="post" action="/admin/shop/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="confirmed">
+<button type="submit" class="primary">Confirmer</button>
+</form>`;
+  } else if (o.status === "confirmed") {
+    nextAction = `<form class="inline" method="post" action="/admin/shop/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="shipped">
+<button type="submit" class="secondary">Expédier</button>
+</form>`;
+  } else if (o.status === "shipped") {
+    nextAction = `<form class="inline" method="post" action="/admin/shop/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="delivered">
+<button type="submit" class="primary">Marquer livrée</button>
+</form>`;
+  }
+
+  const cancelControl =
+    o.status === "pending" || o.status === "confirmed" || o.status === "shipped"
+      ? `<details class="confirm">
+<summary>Annuler</summary>
+<p class="muted">Cette commande boutique passera au statut « Annulée ».</p>
+<form method="post" action="/admin/shop/orders/${encodeURIComponent(o.id)}/status">
+<input type="hidden" name="status" value="cancelled">
+<button type="submit" class="danger">Confirmer l'annulation</button>
+</form>
+</details>`
+      : "";
+
+  const notesHtml = o.notes
+    ? `<p class="muted" style="margin:6px 0 0" dir="auto">Notes : ${escapeHtml(o.notes)}</p>`
+    : "";
+
+  return `<article class="item">
+<div class="row">
+<div><strong class="mono" dir="ltr">${escapeHtml(o.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge}</div>
+<strong dir="ltr">${escapeHtml(formatMillimes(o.total_millimes))}</strong>
+</div>
+<div class="stats" dir="ltr">
+<span>Article : <strong dir="auto">${escapeHtml(o.product_title_snapshot)}</strong> (${escapeHtml(o.product_format_snapshot)}) × <strong>${escapeHtml(o.quantity)}</strong></span>
+<span>Client : <strong dir="auto">${escapeHtml(o.customer_name)}</strong> (${escapeHtml(o.customer_phone)})</span>
+</div>
+<p class="muted" style="margin:6px 0 0" dir="auto">Livraison : <strong>${escapeHtml(o.governorate)}</strong> — ${escapeHtml(o.address)}</p>
+${notesHtml}
+<div class="actions">
+${nextAction}
+${waButton}
+</div>
+${cancelControl}
+</article>`;
+}
+
 function renderDesignTile(d: AdminDesignRow): string {
   const themeLabel = PACK_THEME_LABELS[d.theme] ?? d.theme;
   const badge = d.active
@@ -575,6 +740,23 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
 </div>
 </section>`;
 
+  const shopOrdersList =
+    overview.shop_orders.length > 0
+      ? `<div class="list">${overview.shop_orders.map(renderShopOrderCard).join("")}</div>`
+      : `<p class="muted">Aucune commande boutique COD pour le moment.</p>`;
+
+  const shopProductsList =
+    overview.shop_products.length > 0
+      ? `<div class="design-grid">${overview.shop_products.map(renderShopProductTile).join("")}</div>`
+      : `<p class="muted">Aucun article en vente dans la boutique pour le moment.</p>`;
+
+  const shopCategoryOptions = SHOP_CATEGORIES.map(
+    (c) => `<option value="${c}">${escapeHtml(SHOP_CATEGORY_LABELS[c] ?? c)}</option>`,
+  ).join("");
+  const shopFormatOptions = SHOP_FORMATS.map(
+    (f) => `<option value="${f}"${f === "A4" ? " selected" : ""}>${escapeHtml(f)}</option>`,
+  ).join("");
+
   const ordersList =
     overview.orders.length > 0
       ? `<div class="list">${overview.orders.map(renderOrderCard).join("")}</div>`
@@ -610,6 +792,49 @@ ${inviteCard}
 <section class="card">
 <h2>Demandes d'inscription en attente (${escapeHtml(pendingCafes.length)})</h2>
 ${pendingList}
+</section>
+
+<section class="card">
+<h2>Commandes Boutique (COD) (${escapeHtml(overview.shop_orders.length)})</h2>
+${shopOrdersList}
+</section>
+
+<section class="card">
+<div class="row" style="margin-bottom:8px">
+<h2 style="margin:0">Boutique — Articles en vente (${escapeHtml(overview.shop_products.length)})</h2>
+<a class="btn" href="/boutique" target="_blank" rel="noopener noreferrer">Voir /boutique</a>
+</div>
+<p class="muted" style="margin:0 0 12px">Catalogue grand public vendu en paiement à la livraison (COD) ou par DM — distinct du catalogue B2B des cafés.</p>
+<form method="post" action="/admin/shop/products" enctype="multipart/form-data">
+<div class="grid">
+<div>
+<label for="shop_title">Nom de l'article</label>
+<input id="shop_title" name="title" dir="auto" required minlength="2" maxlength="100" placeholder="Pack Médina de Tunis">
+</div>
+<div>
+<label for="shop_category">Catégorie</label>
+<select id="shop_category" name="category" required>${shopCategoryOptions}</select>
+</div>
+<div>
+<label for="shop_format">Format</label>
+<select id="shop_format" name="format" required>${shopFormatOptions}</select>
+</div>
+<div>
+<label for="shop_price_dt">Prix (DT)</label>
+<input id="shop_price_dt" name="price_dt" type="text" dir="ltr" inputmode="decimal" required placeholder="15 ou 15.5">
+</div>
+<div>
+<label for="shop_file">Fichier image (PNG/JPEG, 3,5 Mo max)</label>
+<input id="shop_file" type="file" name="file" accept="image/png,image/jpeg" required>
+</div>
+</div>
+<div style="margin-top:10px">
+<label for="shop_description">Description courte (optionnelle, 500 car. max)</label>
+<textarea id="shop_description" name="description" dir="auto" maxlength="500" rows="2" placeholder="Papier 160g imprimé en Tunisie, idéal pour feutres et crayons…"></textarea>
+</div>
+<button type="submit" class="primary full">Ajouter à la boutique</button>
+</form>
+${shopProductsList}
 </section>
 
 <section class="card">
