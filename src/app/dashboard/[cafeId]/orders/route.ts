@@ -13,7 +13,15 @@ import {
   sameOrigin,
   UUID_RE,
 } from "../data";
-import { dashboardView, html, loginView, messageView, serverError, type Cafe } from "../views";
+import {
+  dashboardView,
+  html,
+  loginView,
+  messageView,
+  rejectedView,
+  serverError,
+  type Cafe,
+} from "../views";
 
 const VALID_THEMES = new Set(["cafe_chill", "mandala", "enfants", "mixte"]);
 const VALID_FORMATS = new Set(["A5", "A4", "A3"]);
@@ -21,7 +29,15 @@ const VALID_QUANTITIES = new Set([50, 100, 250, 500]);
 
 type CreateOrderResult =
   | { status: "ok"; order: TelegramOrderPayload }
-  | { status: "too_many_pending" | "duplicate_recent" | "cafe_inactive" | "not_found" }
+  | {
+      status:
+        | "too_many_pending"
+        | "duplicate_recent"
+        | "cafe_inactive"
+        | "cafe_rejected"
+        | "onboarding_order_limit"
+        | "not_found";
+    }
   | { status: "invalid"; field?: string };
 
 /**
@@ -44,6 +60,7 @@ export async function POST(
     const cafe = await loadCafe(cafeId);
     if (!cafe) return notFound();
     brand = cafe;
+    if (cafe.onboarding_status === "rejected") return html(rejectedView(cafe), 403);
     if (!isOwner(request, cafeId)) return html(loginView(cafe), 401);
 
     const form = await request.formData();
@@ -108,10 +125,14 @@ export async function POST(
     switch (result.status) {
       case "too_many_pending":
         return redirectSeeOther(`/dashboard/${cafeId}?order=too_many_pending`);
+      case "onboarding_order_limit":
+        return redirectSeeOther(`/dashboard/${cafeId}?order=onboarding_limit#orders`);
       case "duplicate_recent":
         return redirectSeeOther(`/dashboard/${cafeId}?order=duplicate_recent`);
       case "cafe_inactive":
         return redirectSeeOther(`/dashboard/${cafeId}?order=cafe_inactive`);
+      case "cafe_rejected":
+        return html(rejectedView(cafe), 403);
       case "not_found":
         return notFound();
       case "invalid": {

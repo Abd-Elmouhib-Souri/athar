@@ -14,6 +14,8 @@ export type Cafe = {
   seuil_tampons: number;
   pin_du_jour: string | null;
   telephone: string | null;
+  actif?: boolean;
+  onboarding_status?: "pending" | "approved" | "rejected" | string;
 };
 
 export type ActiveDesign = {
@@ -55,6 +57,7 @@ export type Stats = {
 export type DashboardViewOptions = {
   editSettings?: boolean;
   activeDesigns?: ActiveDesign[];
+  publicBaseUrl?: string;
 };
 
 // Every dynamic value is escaped before it goes into the markup.
@@ -164,6 +167,11 @@ dl.kv dd{margin:0;font-weight:600;word-break:break-word}
 .badge.pending,.badge.in_progress{color:var(--bar);border-color:var(--bar)}
 .badge.ready,.badge.delivered{color:var(--ok);border-color:var(--ok)}
 .badge.cancelled{color:var(--err);border-color:var(--err)}
+.pending-banner{border:2px solid var(--accent);background:rgba(237,92,69,.1);border-radius:12px;padding:16px;margin:12px 0}
+.pending-banner h2{margin:0 0 6px;color:var(--accent)}
+.pending-banner p{margin:6px 0}
+.direct-link{display:inline-block;padding:6px 10px;border-radius:8px;border:1px solid var(--grid);background:var(--surface);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem;word-break:break-all;color:var(--ink)}
+.order-sent-box{border:1px solid var(--ok);background:rgba(27,127,59,.1);border-radius:10px;padding:14px;margin:10px 0 14px}
 `;
 
 function layout(title: string, body: string): string {
@@ -207,6 +215,19 @@ ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
 /** Generic message page (unknown café, refused request). */
 export function messageView(title: string, text: string): string {
   return layout(title, `<section><h2>${escapeHtml(title)}</h2><p>${escapeHtml(text)}</p></section>`);
+}
+
+/** Refusal page shown when a café's onboarding request has been rejected. */
+export function rejectedView(cafe: Pick<Cafe, "nom" | "logo_url">): string {
+  return layout(
+    `${cafe.nom} — accès refusé`,
+    `<header>${logo(cafe, 48)}<h1 dir="auto">${escapeHtml(cafe.nom)}</h1></header>
+<section>
+<h2>Inscription non retenue</h2>
+<p>La demande d'inscription de ce café a été refusée par Athar. L'accès au tableau de bord est désactivé.</p>
+<p class="muted">Si vous pensez qu'il s'agit d'une erreur, contactez directement l'équipe Athar.</p>
+</section>`,
+  );
 }
 
 /**
@@ -460,44 +481,29 @@ export function dashboardView(
 
   const hasDesigns = activeDesigns.length > 0;
   const designSelectorHtml = renderDesignSelector(activeDesigns);
+  const isPending = cafe.onboarding_status === "pending";
+  const hasInitialOrder = orders.some((o) => o.status !== "cancelled");
+  const directPath = `/dashboard/${cafe.id}`;
+  const fullDirectUrl = options.publicBaseUrl
+    ? `${options.publicBaseUrl.replace(/\/+$/, "")}${directPath}`
+    : directPath;
 
-  return layout(
-    `${cafe.nom} — tableau de bord`,
-    `<header>${logo(cafe, 48)}<h1 dir="auto">${escapeHtml(cafe.nom)}</h1>
-<form class="inline" method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/logout" style="margin-left:auto"><button type="submit">Quitter</button></form></header>
+  const pendingBannerHtml = isPending
+    ? `<section class="pending-banner" aria-label="Compte en attente de validation">
+<h2>Compte en attente de validation</h2>
+<p>Compte créé — en attente de validation par Athar. Choisissez dès maintenant votre premier modèle de dessin ci-dessous pour envoyer votre demande de paquet.</p>
+<p class="muted">Conservez le lien direct vers votre espace café pour vous reconnecter avec votre PIN propriétaire :</p>
+<p><a class="direct-link" href="${escapeHtml(directPath)}" dir="ltr">${escapeHtml(fullDirectUrl)}</a></p>
+</section>`
+    : "";
 
-<section>
-<h2>PIN du jour</h2>
-<div class="pin" dir="ltr">${cafe.pin_du_jour ? escapeHtml(cafe.pin_du_jour) : "—"}</div>
-<p class="muted">À taper par le serveur sur le téléphone du client pour valider une récompense.</p>
-</section>
-
-<div class="tiles">
-${tile(stats.scans_aujourdhui, "scans aujourd'hui")}
-${tile(stats.clients_total, "clients inscrits")}
-${tile(stats.clients_fideles, "clients revenus (2 jours ou +)")}
-${tile(stats.recompenses_total, `récompenses données (${stats.recompenses_30j} sur 30 j)`)}
-</div>
-
-<section>
-<h2>Scans par jour — 14 derniers jours</h2>
-${columnChart(days, "Scans par jour sur les 14 derniers jours")}
-${dataTable(["Jour", "Scans"], stats.scans_par_jour.map((d) => [dayLabel(d.jour), d.n]))}
-</section>
-
-<section>
-<h2>Heures de pointe — 30 derniers jours</h2>
-<p class="muted">${busiestText}</p>
-${columnChart(hours, "Scans par heure sur les 30 derniers jours")}
-${dataTable(["Heure", "Scans"], stats.heures_pointe.map((h) => [`${h.heure}h`, h.n]))}
-</section>
-
-${renderSettingsSection(cafe, notice, editSettings)}
-
-<section>
-<h2>Commander un paquet de dessins</h2>
-${orderNoticeHtml}
-<div class="recap">
+  const orderFormHtml =
+    isPending && hasInitialOrder
+      ? `<div class="order-sent-box">
+<p class="okmsg" style="margin:0 0 4px">Première commande transmise</p>
+<p style="margin:0">Votre demande initiale de paquet a bien été envoyée et attend la validation d'Athar. Vous pourrez commander d'autres paquets dès que votre compte sera activé.</p>
+</div>`
+      : `<div class="recap">
 <p class="muted">Réglages actuels qui seront figés et imprimés sur ce paquet :</p>
 <p><strong>Nom :</strong> <span dir="auto">${escapeHtml(cafe.nom)}</span></p>
 <p><strong>Récompense :</strong> <span dir="auto">${escapeHtml(cafe.recompense_label)}</span></p>
@@ -528,7 +534,47 @@ ${hasDesigns ? "" : designSelectorHtml}
 <label for="notes">Notes (optionnel, 300 caractères max)</label>
 <textarea id="notes" name="notes" dir="auto" maxlength="300" rows="2" placeholder="Précisions éventuelles pour l'impression…"></textarea>
 <button type="submit">Envoyer la demande</button>
-</form>
+</form>`;
+
+  return layout(
+    `${cafe.nom} — tableau de bord`,
+    `<header>${logo(cafe, 48)}<h1 dir="auto">${escapeHtml(cafe.nom)}</h1>
+<form class="inline" method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/logout" style="margin-left:auto"><button type="submit">Quitter</button></form></header>
+
+${pendingBannerHtml}
+
+<section>
+<h2>PIN du jour</h2>
+<div class="pin" dir="ltr">${cafe.pin_du_jour ? escapeHtml(cafe.pin_du_jour) : "—"}</div>
+<p class="muted">À taper par le serveur sur le téléphone du client pour valider une récompense.</p>
+</section>
+
+<div class="tiles">
+${tile(stats.scans_aujourdhui, "scans aujourd'hui")}
+${tile(stats.clients_total, "clients inscrits")}
+${tile(stats.clients_fideles, "clients revenus (2 jours ou +)")}
+${tile(stats.recompenses_total, `récompenses données (${stats.recompenses_30j} sur 30 j)`)}
+</div>
+
+<section>
+<h2>Scans par jour — 14 derniers jours</h2>
+${columnChart(days, "Scans par jour sur les 14 derniers jours")}
+${dataTable(["Jour", "Scans"], stats.scans_par_jour.map((d) => [dayLabel(d.jour), d.n]))}
+</section>
+
+<section>
+<h2>Heures de pointe — 30 derniers jours</h2>
+<p class="muted">${busiestText}</p>
+${columnChart(hours, "Scans par heure sur les 30 derniers jours")}
+${dataTable(["Heure", "Scans"], stats.heures_pointe.map((h) => [`${h.heure}h`, h.n]))}
+</section>
+
+${renderSettingsSection(cafe, notice, editSettings)}
+
+<section id="orders">
+<h2>Commander un paquet de dessins</h2>
+${orderNoticeHtml}
+${orderFormHtml}
 <h2 style="margin-top:20px">Historique des commandes</h2>
 ${renderOrderHistory(orders)}
 </section>`,
