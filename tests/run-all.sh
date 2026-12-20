@@ -18,6 +18,7 @@ SUITES=(
   "admin.test.sh"
   "orders.test.sh"
   "onboarding.test.sh"
+  "wallet-and-auth.test.sh"
 )
 
 FAILED_SUITES=0
