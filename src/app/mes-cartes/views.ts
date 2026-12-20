@@ -80,6 +80,8 @@ a{color:var(--cream)}
 .derja{color:var(--muted);font-size:.88rem}
 .small{font-size:.8rem;margin:18px 0 0;color:var(--muted);text-align:center}
 .small a{color:var(--muted)}
+.shop-link-wrap{margin:14px 0 0;text-align:center}
+.shop-link{display:inline-block;padding:10px 16px;border-radius:14px;font-size:.9rem;font-weight:700;text-decoration:none;color:var(--cream);background:rgba(255,255,255,.07);border:1px solid var(--line)}
 `;
 
 function layout(title: string, body: string, phonePill?: string): string {
@@ -164,6 +166,7 @@ export function walletCardsView(maskedPhone: string, cards: CustomerCard[]): str
 <div class="list">
 ${cards.map(renderCard).join("")}
 </div>
+<p class="shop-link-wrap"><a class="shop-link" href="/boutique">Découvrir la boutique Athar</a></p>
 <aside class="note-box">
 <p>Vos cartes sont liées à ce navigateur grâce à un cookie sécurisé, sans compte ni application à installer.</p>
 <p class="derja" dir="auto">El cartes mte3ek marboutin bel téléphone hedha — blech application.</p>
@@ -182,6 +185,7 @@ export function walletEmptyView(): string {
 <p>Aucune carte de fidélité enregistrée sur ce téléphone pour le moment. Scannez le QR code d'un dessin Athar dans un café partenaire pour démarrer votre carte automatiquement.</p>
 <p class="derja" dir="auto">Ma 3andekch carte l tawa. Scanni el QR mta3 rasma Athar fi café bech tebda.</p>
 </section>
+<p class="shop-link-wrap"><a class="shop-link" href="/boutique">Découvrir la boutique Athar</a></p>
 <p class="small"><a href="/confidentialite">Confidentialité — ce que nous gardons et comment le supprimer</a></p>`,
   );
 }

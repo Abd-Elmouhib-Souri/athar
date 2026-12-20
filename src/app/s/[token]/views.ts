@@ -83,6 +83,8 @@ button:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
 .wallet-btn{display:block;width:100%;padding:13px 16px;font-size:.98rem;font-weight:700;text-decoration:none;
 color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:14px}
 .wallet-btn:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
+.shop-sub{margin:10px 0 0;font-size:.86rem}
+.shop-sub a{color:var(--muted);text-decoration:underline}
 .err{color:#FF8E7A;font-weight:600}
 .small{font-size:.8rem;margin:22px 0 0;color:var(--muted)}
 .small a{color:var(--muted)}
@@ -252,9 +254,10 @@ ${deleteLink(token)}`,
   );
 }
 
-// Prominent link to the customer's multi-café loyalty wallet.
+// Prominent link to the customer's multi-café loyalty wallet + discreet shop bridge.
 function walletLink(): string {
-  return `<p class="wallet-wrap"><a class="wallet-btn" href="/mes-cartes">Voir toutes mes cartes</a></p>`;
+  return `<p class="wallet-wrap"><a class="wallet-btn" href="/mes-cartes">Voir toutes mes cartes</a></p>
+<p class="shop-sub"><a href="/boutique">Découvrir la boutique Athar</a></p>`;
 }
 
 // Discreet link to the deletion confirm step, shown to an identified customer.

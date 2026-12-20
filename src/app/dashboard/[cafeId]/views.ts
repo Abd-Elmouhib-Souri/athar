@@ -511,11 +511,17 @@ export function dashboardView(
     ? `${options.publicBaseUrl.replace(/\/+$/, "")}${directPath}`
     : directPath;
 
+  // Avoid showing a duplicate generic success line when the pending initial-order
+  // confirmation box is already visible.
+  const showOrderNotice =
+    orderNotice && !(isPending && hasInitialOrder && orderNotice.kind === "ok");
+  const effectiveOrderNoticeHtml = showOrderNotice ? orderNoticeHtml : "";
+
   const pendingBannerHtml = isPending
     ? `<section class="pending-banner" aria-label="Compte en attente de validation">
 <h2>Compte en attente de validation</h2>
 <p>Compte créé — en attente de validation par Athar. Choisissez dès maintenant votre premier modèle de dessin ci-dessous pour envoyer votre demande de paquet.</p>
-<p class="muted">Conservez le lien direct vers votre espace café pour vous reconnecter avec votre PIN propriétaire :</p>
+<p class="muted">Conservez le lien direct vers votre espace café pour vous reconnecter avec votre PIN ou mot de passe propriétaire :</p>
 <p><a class="direct-link" href="${escapeHtml(directPath)}" dir="ltr">${escapeHtml(fullDirectUrl)}</a></p>
 </section>`
     : "";
@@ -596,7 +602,7 @@ ${renderSettingsSection(cafe, notice, editSettings, options.secretError)}
 
 <section id="orders">
 <h2>Commander un paquet de dessins</h2>
-${orderNoticeHtml}
+${effectiveOrderNoticeHtml}
 ${orderFormHtml}
 <h2 style="margin-top:20px">Historique des commandes</h2>
 ${renderOrderHistory(orders)}
