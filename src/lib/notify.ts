@@ -1,7 +1,9 @@
-// Server-only: plain-text Telegram operator alerts for incoming pack orders.
+// Server-only: plain-text Telegram operator alerts for B2B pack orders,
+// café owner onboarding requests, and public shop COD orders.
 import "server-only";
 
 import { PACK_THEME_LABELS } from "./phone";
+import { formatMillimes } from "./shop";
 
 export type TelegramOrderPayload = {
   id: string;
@@ -18,19 +20,42 @@ export type TelegramOrderPayload = {
   design_title_snapshot?: string | null;
 };
 
+export type TelegramOnboardingPayload = {
+  cafeId: string;
+  name: string;
+  whatsappPhone: string;
+  rewardLabel: string;
+  stampThreshold: number;
+};
+
+export type TelegramShopOrderPayload = {
+  id: string;
+  reference: string;
+  product_title_snapshot: string;
+  product_format_snapshot: string;
+  quantity: number;
+  total_millimes: number;
+  customer_name: string;
+  customer_phone: string;
+  governorate: string;
+  address: string;
+  notes: string;
+};
+
 export type NotifyResult = { ok: true } | { ok: false; error: string };
 
 const TELEGRAM_TIMEOUT_MS = 3500;
 
-/**
- * Sends a plain-text Telegram message (no parse_mode so café names or notes
- * with special characters can never trigger a Telegram 400 parse error).
- * Fail-closed and non-throwing: DB-first order creation never fails if
- * Telegram is unconfigured, slow, or unreachable.
- */
-export async function sendTelegramOrderAlert(
-  order: TelegramOrderPayload,
-): Promise<NotifyResult> {
+function resolveAppBase(): string {
+  return (
+    process.env.PUBLIC_BASE_URL?.trim() ||
+    process.env.APP_BASE_URL?.trim() ||
+    process.env.APP_ORIGIN?.trim() ||
+    ""
+  ).replace(/\/+$/, "");
+}
+
+async function postTelegramText(lines: string[]): Promise<NotifyResult> {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
   if (!token || !chatId) {
@@ -41,33 +66,6 @@ export async function sendTelegramOrderAlert(
     /\/+$/,
     "",
   );
-  const appBase = (
-    process.env.APP_BASE_URL?.trim() ||
-    process.env.APP_ORIGIN?.trim() ||
-    ""
-  ).replace(/\/+$/, "");
-
-  const themeLabel = PACK_THEME_LABELS[order.pack_theme] ?? order.pack_theme;
-  const lines = [
-    `Nouvelle commande Athar`,
-    `Café : ${order.snapshot_cafe_name}`,
-    `Pack : ${order.quantity} dessins · ${themeLabel} · ${order.pack_format}`,
-    `Impression : ${order.snapshot_reward} (${order.snapshot_threshold} tampons)`,
-  ];
-  if (order.design_title_snapshot) {
-    lines.push(`Modèle : ${order.design_title_snapshot}`);
-  }
-  if (order.snapshot_telephone) {
-    lines.push(`WhatsApp : +${order.snapshot_telephone}`);
-  }
-  if (order.notes) {
-    lines.push(`Notes : ${order.notes}`);
-  }
-  lines.push(`Commande : ${order.id}`);
-  lines.push(`CLI : python qr/generate_batch.py --order-id ${order.id}`);
-  if (appBase) {
-    lines.push(`Admin : ${appBase}/admin`);
-  }
 
   try {
     const res = await fetch(`${baseApi}/bot${token}/sendMessage`, {
@@ -90,13 +88,40 @@ export async function sendTelegramOrderAlert(
   }
 }
 
-export type TelegramOnboardingPayload = {
-  cafeId: string;
-  name: string;
-  whatsappPhone: string;
-  rewardLabel: string;
-  stampThreshold: number;
-};
+/**
+ * Sends a plain-text Telegram message (no parse_mode so café names or notes
+ * with special characters can never trigger a Telegram 400 parse error).
+ * Fail-closed and non-throwing: DB-first order creation never fails if
+ * Telegram is unconfigured, slow, or unreachable.
+ */
+export async function sendTelegramOrderAlert(
+  order: TelegramOrderPayload,
+): Promise<NotifyResult> {
+  const appBase = resolveAppBase();
+  const themeLabel = PACK_THEME_LABELS[order.pack_theme] ?? order.pack_theme;
+  const lines = [
+    `Nouvelle commande Athar`,
+    `Café : ${order.snapshot_cafe_name}`,
+    `Pack : ${order.quantity} dessins · ${themeLabel} · ${order.pack_format}`,
+    `Impression : ${order.snapshot_reward} (${order.snapshot_threshold} tampons)`,
+  ];
+  if (order.design_title_snapshot) {
+    lines.push(`Modèle : ${order.design_title_snapshot}`);
+  }
+  if (order.snapshot_telephone) {
+    lines.push(`WhatsApp : +${order.snapshot_telephone}`);
+  }
+  if (order.notes) {
+    lines.push(`Notes : ${order.notes}`);
+  }
+  lines.push(`Commande : ${order.id}`);
+  lines.push(`CLI : python qr/generate_batch.py --order-id ${order.id}`);
+  if (appBase) {
+    lines.push(`Admin : ${appBase}/admin`);
+  }
+
+  return postTelegramText(lines);
+}
 
 /**
  * Sends a plain-text Telegram operator alert when a café owner self-registers
@@ -105,23 +130,7 @@ export type TelegramOnboardingPayload = {
 export async function sendTelegramOnboardingAlert(
   payload: TelegramOnboardingPayload,
 ): Promise<NotifyResult> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
-  if (!token || !chatId) {
-    return { ok: false, error: "not_configured" };
-  }
-
-  const baseApi = (process.env.TELEGRAM_API_BASE_URL?.trim() || "https://api.telegram.org").replace(
-    /\/+$/,
-    "",
-  );
-  const appBase = (
-    process.env.PUBLIC_BASE_URL?.trim() ||
-    process.env.APP_BASE_URL?.trim() ||
-    process.env.APP_ORIGIN?.trim() ||
-    ""
-  ).replace(/\/+$/, "");
-
+  const appBase = resolveAppBase();
   const lines = [
     "Nouvelle inscription café en attente (Athar)",
     `Café : ${payload.name}`,
@@ -133,23 +142,32 @@ export async function sendTelegramOnboardingAlert(
     lines.push(`Admin : ${appBase}/admin`);
   }
 
-  try {
-    const res = await fetch(`${baseApi}/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: lines.join("\n"),
-      }),
-      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
-    });
+  return postTelegramText(lines);
+}
 
-    if (!res.ok) {
-      return { ok: false, error: `telegram_http_${res.status}` };
-    }
-    return { ok: true };
-  } catch (err) {
-    const name = err instanceof Error ? err.name : "network_error";
-    return { ok: false, error: `telegram_${name}` };
+/**
+ * Sends a plain-text Telegram alert for a new Cash-on-Delivery (COD) shop order
+ * containing all customer details needed for phone/WhatsApp confirmation.
+ */
+export async function sendTelegramShopOrderAlert(
+  order: TelegramShopOrderPayload,
+): Promise<NotifyResult> {
+  const appBase = resolveAppBase();
+  const lines = [
+    `Nouvelle commande Boutique Athar (COD)`,
+    `Référence : ${order.reference}`,
+    `Article : ${order.product_title_snapshot} (${order.product_format_snapshot})`,
+    `Quantité : ${order.quantity} · Total : ${formatMillimes(order.total_millimes)}`,
+    `Client : ${order.customer_name}`,
+    `Téléphone / WhatsApp : ${order.customer_phone}`,
+    `Livraison : ${order.address}, ${order.governorate}`,
+  ];
+  if (order.notes) {
+    lines.push(`Notes : ${order.notes}`);
   }
+  if (appBase) {
+    lines.push(`Admin : ${appBase}/admin`);
+  }
+
+  return postTelegramText(lines);
 }
