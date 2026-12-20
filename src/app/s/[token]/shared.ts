@@ -34,7 +34,8 @@ export function phoneCookieOptions(maxAge: number) {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
-    path: "/s",
+    // Scoped to "/" so the same signed customer cookie works on /s/* and /mes-cartes.
+    path: "/",
     maxAge,
   };
 }
