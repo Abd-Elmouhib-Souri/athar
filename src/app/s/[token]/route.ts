@@ -142,6 +142,7 @@ function respond(
           { nom: result.cafe_nom, logoUrl: result.cafe_logo_url },
           "Déjà un tampon aujourd'hui",
           "5dhit tampon lyoum, nestannewk ghodwa !",
+          { showWalletLink: true },
         ),
         429,
       );

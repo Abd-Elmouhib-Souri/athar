@@ -128,9 +128,14 @@ export async function POST(
     const result = data as DeleteResult;
     if (result.status === "not_found") return nothingToDelete(who.cafe);
 
-    // Data erased: forget the phone on this device too.
+    // Data erased: forget the phone on this device too (both "/" and legacy "/s").
     const res = html(deletedView(who.cafe), 200);
     res.cookies.set(PHONE_COOKIE, "", phoneCookieOptions(0));
+    const secureAttr = process.env.NODE_ENV === "production" ? "; Secure" : "";
+    res.headers.append(
+      "Set-Cookie",
+      `${PHONE_COOKIE}=; Path=/s; Max-Age=0; HttpOnly; SameSite=Lax${secureAttr}`,
+    );
     return res;
   } catch (err) {
     return serverError("delete.post", err, seen.cafe);

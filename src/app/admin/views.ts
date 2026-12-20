@@ -154,6 +154,13 @@ details.confirm summary::-webkit-details-marker{display:none}
 details.confirm[open]{padding:12px;border-radius:12px;border:1px solid rgba(255,142,122,.4);background:rgba(237,92,69,.08)}
 details.cli-opt{margin-top:8px}
 details.cli-opt summary{font-size:.82rem;color:var(--muted);cursor:pointer}
+details.edit-design{margin-top:4px}
+details.edit-design summary{display:block;text-align:center;padding:8px 10px;border-radius:10px;font-size:.84rem;font-weight:700;
+color:var(--cream);background:rgba(255,255,255,.06);border:1px solid var(--line);cursor:pointer;list-style:none}
+details.edit-design summary::-webkit-details-marker{display:none}
+details.edit-design[open]{padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(14,22,32,.65)}
+details.edit-design .edit-fields{display:grid;gap:8px;margin-top:8px}
+details.edit-design input,details.edit-design select{padding:8px 10px;font-size:.86rem}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;word-break:break-all}
 .cmd{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(14,22,32,.75);border:1px solid var(--line);color:var(--cream)}
 .qr-wrap{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
@@ -379,10 +386,40 @@ function renderDesignTile(d: AdminDesignRow): string {
   const btnLabel = d.active ? "Masquer" : "Activer";
   const btnClass = d.active ? "danger" : "secondary";
 
+  const themeOptions = ["cafe_chill", "mandala", "enfants", "mixte"]
+    .map(
+      (t) =>
+        `<option value="${t}"${d.theme === t ? " selected" : ""}>${escapeHtml(PACK_THEME_LABELS[t] ?? t)}</option>`,
+    )
+    .join("");
+  const formatOptions = ["A4", "A5", "A3"]
+    .map((f) => `<option value="${f}"${d.format === f ? " selected" : ""}>${f}</option>`)
+    .join("");
+
   return `<article class="design-tile">
 <img class="design-thumb" src="/designs/${encodeURIComponent(d.id)}/image" alt="${escapeHtml(d.title)}" loading="lazy">
 <div><strong dir="auto">${escapeHtml(d.title)}</strong></div>
 <div class="row"><span class="muted">${escapeHtml(themeLabel)} · ${escapeHtml(d.format)}</span>${badge}</div>
+<details class="edit-design">
+<summary>Renommer / Modifier</summary>
+<form method="post" action="/admin/designs/${encodeURIComponent(d.id)}/update">
+<div class="edit-fields">
+<div>
+<label for="edit-title-${escapeHtml(d.id)}">Nom de l'œuvre</label>
+<input id="edit-title-${escapeHtml(d.id)}" name="title" dir="auto" required minlength="2" maxlength="80" value="${escapeHtml(d.title)}">
+</div>
+<div>
+<label for="edit-theme-${escapeHtml(d.id)}">Thème</label>
+<select id="edit-theme-${escapeHtml(d.id)}" name="theme" required>${themeOptions}</select>
+</div>
+<div>
+<label for="edit-format-${escapeHtml(d.id)}">Format</label>
+<select id="edit-format-${escapeHtml(d.id)}" name="format" required>${formatOptions}</select>
+</div>
+<button type="submit" class="primary" style="width:100%">Enregistrer</button>
+</div>
+</form>
+</details>
 <form class="inline" method="post" action="/admin/designs/${encodeURIComponent(d.id)}/toggle">
 <input type="hidden" name="active" value="${nextActive}">
 <button type="submit" class="${btnClass}" style="width:100%">${btnLabel}</button>
@@ -582,11 +619,12 @@ ${ordersList}
 
 <section class="card">
 <h2>Catalogue de dessins (${escapeHtml(overview.designs.length)})</h2>
+<p class="muted" style="margin:-4px 0 12px">Ces dessins sont des œuvres du catalogue Athar réutilisables par tous les cafés. Donnez-leur un nom d'œuvre indépendant d'un nom de café (ex. <em>Terrasse d'été</em>, <em>Mandala Sidi Bou</em>).</p>
 <form method="post" action="/admin/designs" enctype="multipart/form-data">
 <div class="grid">
 <div>
 <label for="design_title">Nom du modèle</label>
-<input id="design_title" name="title" dir="auto" required maxlength="80" placeholder="Mandala Café Sidi Bou">
+<input id="design_title" name="title" dir="auto" required minlength="2" maxlength="80" placeholder="Terrasse d'été">
 </div>
 <div>
 <label for="design_theme">Thème</label>
@@ -641,8 +679,8 @@ ${cafesList}
 <input id="pin_du_jour" name="pin_du_jour" type="text" dir="ltr" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="123456">
 </div>
 <div>
-<label for="owner_pin">PIN propriétaire (6 chiffres)</label>
-<input id="owner_pin" name="owner_pin" type="password" dir="ltr" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
+<label for="owner_pin">Code PIN (6 chiffres) ou mot de passe</label>
+<input id="owner_pin" name="owner_pin" type="password" dir="ltr" maxlength="64" autocomplete="new-password" required placeholder="6 chiffres ou 8+ car. avec lettre">
 </div>
 <div>
 <label for="telephone">Téléphone WhatsApp (optionnel, ex: 22 123 456)</label>

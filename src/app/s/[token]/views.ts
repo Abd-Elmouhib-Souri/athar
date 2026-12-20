@@ -79,6 +79,10 @@ button{display:block;width:100%;padding:16px;font-size:1.15rem;font-weight:800;l
 color:var(--navy);background:var(--coral);border:0;border-radius:16px;box-shadow:0 8px 24px rgba(237,92,69,.35)}
 button:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
 .danger{color:var(--coral);background:transparent;border:1.5px solid var(--coral);box-shadow:none}
+.wallet-wrap{margin:16px 0 0}
+.wallet-btn{display:block;width:100%;padding:13px 16px;font-size:.98rem;font-weight:700;text-decoration:none;
+color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:14px}
+.wallet-btn:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
 .err{color:#FF8E7A;font-weight:600}
 .small{font-size:.8rem;margin:22px 0 0;color:var(--muted)}
 .small a{color:var(--muted)}
@@ -214,6 +218,7 @@ ${progressRing(count, seuil)}
 ${left}
 <p class="derja" dir="auto">Ya3tik essa7a !</p>
 ${reward}
+${walletLink()}
 ${deleteLink(token)}`,
   );
 }
@@ -242,8 +247,14 @@ export function alreadyUsedCardView(
 ${progressRing(count, seuil)}
 ${left}
 ${reward}
+${walletLink()}
 ${deleteLink(token)}`,
   );
+}
+
+// Prominent link to the customer's multi-café loyalty wallet.
+function walletLink(): string {
+  return `<p class="wallet-wrap"><a class="wallet-btn" href="/mes-cartes">Voir toutes mes cartes</a></p>`;
 }
 
 // Discreet link to the deletion confirm step, shown to an identified customer.
@@ -350,7 +361,8 @@ export function redeemedView(cafe: CafeInfo, recompenseLabel: string, seuil: num
     `<p class="big">Bon appétit !</p>
 <p><span dir="auto">${escapeHtml(recompenseLabel)}</span> — récompense validée.</p>
 ${progressRing(0, seuil)}
-<p class="derja" dir="auto">Sa77a ! El carte rja3et men jdid.</p>`,
+<p class="derja" dir="auto">Sa77a ! El carte rja3et men jdid.</p>
+${walletLink()}`,
   );
 }
 
@@ -393,9 +405,15 @@ export function errorView(cafe: CafeInfo | null, ref: string): string {
 }
 
 /** Generic message page (409 already used, daily limit, unknown token...). */
-export function messageView(cafe: CafeInfo | null, fr: string, derja: string): string {
+export function messageView(
+  cafe: CafeInfo | null,
+  fr: string,
+  derja: string,
+  opts: { showWalletLink?: boolean } = {},
+): string {
+  const wallet = opts.showWalletLink ? walletLink() : "";
   return layout(
     cafe,
-    `<p class="big">${escapeHtml(fr)}</p><p class="derja" dir="auto">${escapeHtml(derja)}</p>`,
+    `<p class="big">${escapeHtml(fr)}</p><p class="derja" dir="auto">${escapeHtml(derja)}</p>${wallet}`,
   );
 }
