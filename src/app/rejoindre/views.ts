@@ -111,9 +111,9 @@ ${errHtml}
 </div>
 
 <div class="field">
-<label for="owner_pin">PIN propriétaire (6 chiffres)</label>
-<input id="owner_pin" name="owner_pin" type="password" dir="ltr" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required placeholder="••••••">
-<span class="hint">Gardez-le précieusement pour vous reconnecter à votre espace café.</span>
+<label for="owner_pin">Code PIN (6 chiffres) ou mot de passe</label>
+<input id="owner_pin" name="owner_pin" type="password" dir="ltr" maxlength="64" autocomplete="new-password" required placeholder="••••••">
+<span class="hint">6 chiffres (ex. 482910) ou mot de passe de 8 à 64 caractères contenant au moins une lettre.</span>
 </div>
 
 <div class="field">

@@ -12,6 +12,7 @@ import {
   verifyOnboardingCsrfToken,
 } from "@/lib/onboarding-csrf";
 import { checkOnboardingRateLimit, extractClientIp } from "@/lib/onboarding-rate-limit";
+import { isValidOwnerSecret, OWNER_SECRET_ERROR } from "@/lib/owner-secret";
 import { normalizeWhatsAppPhone } from "@/lib/phone";
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
 import { logServerError } from "@/lib/server-error";
@@ -206,12 +207,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!/^\d{6}$/.test(ownerPin)) {
-      return renderValidationError(
-        invite,
-        preserved,
-        "Le PIN propriétaire doit contenir exactement 6 chiffres.",
-      );
+    if (!isValidOwnerSecret(ownerPin)) {
+      return renderValidationError(invite, preserved, OWNER_SECRET_ERROR);
     }
 
     let logoUrl: string | null = null;

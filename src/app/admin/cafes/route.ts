@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { isAdminConfigured } from "@/lib/admin-auth";
+import { isValidOwnerSecret, OWNER_SECRET_ERROR } from "@/lib/owner-secret";
 import { normalizeWhatsAppPhone } from "@/lib/phone";
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -55,8 +56,8 @@ function parseCafeInput(form: FormData): CafeInput | string {
   }
 
   const owner_pin = text("owner_pin");
-  if (!/^\d{6}$/.test(owner_pin)) {
-    return "Le PIN propriétaire doit contenir exactement 6 chiffres.";
+  if (!isValidOwnerSecret(owner_pin)) {
+    return OWNER_SECRET_ERROR;
   }
 
   let telephone: string | null;

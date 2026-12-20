@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 
+import { OWNER_SECRET_ERROR } from "@/lib/owner-secret";
+
 import {
   isOwner,
   loadActiveDesigns,
@@ -34,6 +36,21 @@ function parseSettingsError(code: string | null): string | undefined {
       return "Numéro WhatsApp invalide (attendu : 8 chiffres tunisiens, ex. 22 123 456).";
     case "invalid":
       return "Réglages invalides.";
+    default:
+      return undefined;
+  }
+}
+
+function parseSecretError(code: string | null): string | undefined {
+  switch (code) {
+    case "format":
+      return OWNER_SECRET_ERROR;
+    case "mismatch":
+      return "La confirmation ne correspond pas au nouveau code ou mot de passe.";
+    case "wrong":
+      return "Le code PIN ou mot de passe actuel est incorrect.";
+    case "locked":
+      return "Trop d'essais incorrects. Réessayez dans 15 minutes.";
     default:
       return undefined;
   }
@@ -97,14 +114,19 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/dashb
 
     const paramsQ = request.nextUrl.searchParams;
     const saved = paramsQ.get("saved") === "1";
+    const secretSaved = paramsQ.get("secret") === "ok";
     const settingsErr = parseSettingsError(paramsQ.get("error"));
-    const editSettings = paramsQ.get("edit") === "settings" || Boolean(settingsErr);
+    const secretErr = parseSecretError(paramsQ.get("secret_error"));
+    const editSettings =
+      paramsQ.get("edit") === "settings" || Boolean(settingsErr) || Boolean(secretErr);
 
     const settingsNotice = settingsErr
       ? ({ kind: "err", text: settingsErr } as const)
       : saved
         ? ({ kind: "ok", text: "Réglages enregistrés." } as const)
-        : undefined;
+        : secretSaved
+          ? ({ kind: "ok", text: "Code PIN / mot de passe mis à jour." } as const)
+          : undefined;
 
     const orderNotice = parseOrderNotice(paramsQ.get("order"));
     const publicBaseUrl =
@@ -118,6 +140,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/dashb
         editSettings,
         activeDesigns,
         publicBaseUrl,
+        secretError: secretErr,
       }),
       200,
     );

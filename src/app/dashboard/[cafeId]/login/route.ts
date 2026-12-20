@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { createSession, SESSION_COOKIE, SESSION_TTL_S } from "@/lib/dashboard-session";
+import { isLoginCandidateSecret } from "@/lib/owner-secret";
 import { redirectSeeOther } from "@/lib/same-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -39,7 +40,9 @@ export async function POST(
     const raw = form.get("pin");
     const pin = typeof raw === "string" ? raw.trim() : "";
     // Malformed input is refused without spending an attempt.
-    if (!/^\d{6,12}$/.test(pin)) return html(loginView(cafe, "Code incorrect."), 403);
+    if (!isLoginCandidateSecret(pin)) {
+      return html(loginView(cafe, "Code ou mot de passe incorrect."), 403);
+    }
 
     const { data, error } = await getSupabaseAdmin().rpc("verify_owner_pin", {
       p_cafe: cafeId,
@@ -57,7 +60,10 @@ export async function POST(
       }
       case "wrong_pin":
         return html(
-          loginView(cafe, `Code incorrect (${result.remaining} essai(s) restant(s)).`),
+          loginView(
+            cafe,
+            `Code ou mot de passe incorrect (${result.remaining} essai(s) restant(s)).`,
+          ),
           403,
         );
       case "locked":

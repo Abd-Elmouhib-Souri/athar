@@ -58,6 +58,7 @@ export type DashboardViewOptions = {
   editSettings?: boolean;
   activeDesigns?: ActiveDesign[];
   publicBaseUrl?: string;
+  secretError?: string;
 };
 
 // Every dynamic value is escaped before it goes into the markup.
@@ -172,6 +173,8 @@ dl.kv dd{margin:0;font-weight:600;word-break:break-word}
 .pending-banner p{margin:6px 0}
 .direct-link{display:inline-block;padding:6px 10px;border-radius:8px;border:1px solid var(--grid);background:var(--surface);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem;word-break:break-all;color:var(--ink)}
 .order-sent-box{border:1px solid var(--ok);background:rgba(27,127,59,.1);border-radius:10px;padding:14px;margin:10px 0 14px}
+details.secret-box{margin-top:16px;padding:12px 14px;border:1px solid var(--grid);border-radius:10px}
+details.secret-box summary{cursor:pointer;font-weight:700;font-size:.94rem}
 `;
 
 function layout(title: string, body: string): string {
@@ -195,17 +198,18 @@ function logo(cafe: Pick<Cafe, "nom" | "logo_url">, size: number): string {
   return `<img src="${escapeHtml(safeUrl)}" alt="" width="${escapeHtml(size)}" height="${escapeHtml(size)}">`;
 }
 
-/** Owner PIN form. */
+/** Owner login form (6-digit PIN or 8-64 char password). */
 export function loginView(cafe: Pick<Cafe, "id" | "nom" | "logo_url">, error?: string): string {
   return layout(
     `${cafe.nom} — tableau de bord`,
     `<header>${logo(cafe, 48)}<h1 dir="auto">${escapeHtml(cafe.nom)}</h1></header>
 <section>
 <h2>Espace propriétaire</h2>
-<p class="muted">Entrez votre code propriétaire (pas le PIN du jour).<br><span dir="auto">Ekteb el code mte3ek.</span></p>
+<p class="muted">Entrez votre code PIN (6 chiffres) ou votre mot de passe propriétaire (pas le PIN du jour).<br><span dir="auto">Ekteb el code wala el mot de passe mte3ek.</span></p>
 ${error ? `<p class="err">${escapeHtml(error)}</p>` : ""}
 <form method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/login">
-<input type="password" name="pin" dir="ltr" inputmode="numeric" autocomplete="current-password" required>
+<label for="pin">Code PIN ou mot de passe propriétaire</label>
+<input id="pin" type="password" name="pin" dir="ltr" maxlength="64" autocomplete="current-password" required>
 <button type="submit">Entrer</button>
 </form>
 </section>`,
@@ -330,6 +334,7 @@ function renderSettingsSection(
   cafe: Cafe,
   notice: { kind: "ok" | "err"; text: string } | undefined,
   editMode: boolean,
+  secretError?: string,
 ): string {
   const noticeHtml = notice
     ? `<p class="${notice.kind === "ok" ? "okmsg" : "err"}">${escapeHtml(notice.text)}</p>`
@@ -355,6 +360,9 @@ ${noticeHtml}
 </section>`;
   }
 
+  const secretErrHtml = secretError ? `<p class="err">${escapeHtml(secretError)}</p>` : "";
+  const secretDetailsOpen = secretError ? " open" : "";
+
   return `<section id="settings">
 <h2>Réglages du café</h2>
 ${noticeHtml}
@@ -374,6 +382,21 @@ ${noticeHtml}
 <a class="btn-link btn-secondary" href="/dashboard/${encodeURIComponent(cafe.id)}#settings">Annuler</a>
 </div>
 </form>
+
+<details class="secret-box"${secretDetailsOpen}>
+<summary>Changer mon PIN / mot de passe</summary>
+<p class="muted" style="margin:8px 0 4px">Choisissez soit un code PIN à 6 chiffres, soit un mot de passe de 8 à 64 caractères contenant au moins une lettre.</p>
+${secretErrHtml}
+<form method="post" action="/dashboard/${encodeURIComponent(cafe.id)}/secret">
+<label for="current_secret">Code PIN ou mot de passe actuel</label>
+<input id="current_secret" name="current_secret" type="password" dir="ltr" maxlength="64" autocomplete="current-password" required>
+<label for="new_secret">Nouveau code PIN (6 chiffres) ou mot de passe</label>
+<input id="new_secret" name="new_secret" type="password" dir="ltr" maxlength="64" autocomplete="new-password" required>
+<label for="confirm_secret">Confirmer le nouveau code PIN ou mot de passe</label>
+<input id="confirm_secret" name="confirm_secret" type="password" dir="ltr" maxlength="64" autocomplete="new-password" required>
+<button type="submit">Mettre à jour l'accès</button>
+</form>
+</details>
 </section>`;
 }
 
@@ -569,7 +592,7 @@ ${columnChart(hours, "Scans par heure sur les 30 derniers jours")}
 ${dataTable(["Heure", "Scans"], stats.heures_pointe.map((h) => [`${h.heure}h`, h.n]))}
 </section>
 
-${renderSettingsSection(cafe, notice, editSettings)}
+${renderSettingsSection(cafe, notice, editSettings, options.secretError)}
 
 <section id="orders">
 <h2>Commander un paquet de dessins</h2>
