@@ -12,6 +12,7 @@ import {
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
 import {
   MAX_PACK_IMAGES,
+  MAX_PROMO_LABEL_LENGTH,
   parseDinarsToMillimes,
   VALID_SHOP_CATEGORIES,
   VALID_SHOP_FORMATS,
@@ -79,6 +80,8 @@ export async function POST(request: NextRequest) {
     const category = text("category");
     const format = text("format");
     const priceRaw = text("price_dt");
+    const compareAtRaw = text("compare_at_price_dt");
+    const promoLabel = text("promo_label");
     const rawFiles = collectUploadedFiles(form);
 
     const badRequest = async (message: string) => {
@@ -102,6 +105,19 @@ export async function POST(request: NextRequest) {
     const priceMillimes = parseDinarsToMillimes(priceRaw);
     if (!priceMillimes) {
       return badRequest("Prix invalide en DT (ex. 15 ou 15.5).");
+    }
+
+    let compareAtMillimes: number | null = null;
+    if (compareAtRaw) {
+      compareAtMillimes = parseDinarsToMillimes(compareAtRaw);
+      if (!compareAtMillimes || compareAtMillimes <= priceMillimes) {
+        return badRequest("Le prix barré doit être strictement supérieur au prix de vente.");
+      }
+    }
+    if (promoLabel.length > MAX_PROMO_LABEL_LENGTH) {
+      return badRequest(
+        `Le badge promo ne doit pas dépasser ${MAX_PROMO_LABEL_LENGTH} caractères.`,
+      );
     }
 
     if (rawFiles.length < 1) {
@@ -156,6 +172,8 @@ export async function POST(request: NextRequest) {
         p_price_millimes: priceMillimes,
         p_storage_path: cover.storagePath,
         p_mime_type: cover.mime,
+        p_compare_at_price_millimes: compareAtMillimes,
+        p_promo_label: promoLabel,
       });
 
       if (rpcErr || (data as CreateShopProductResult | null)?.status !== "ok") {

@@ -42,6 +42,11 @@ function parseNotice(request: NextRequest): AdminNotice | undefined {
       return { kind: "ok", text: "Article boutique mis à jour." };
     case "shop_product_toggled":
       return { kind: "ok", text: "Visibilité de l'article boutique mise à jour." };
+    case "shop_product_deleted":
+      return {
+        kind: "ok",
+        text: "Article supprimé définitivement (les commandes passées sont conservées).",
+      };
     case "shop_order_updated":
       return { kind: "ok", text: "Statut de la commande boutique mis à jour." };
     case "shop_images_added":

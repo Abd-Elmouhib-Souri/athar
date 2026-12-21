@@ -7,6 +7,7 @@ import {
   buildAdminShopConfirmWhatsAppUrl,
   formatMillimes,
   formatMillimesInput,
+  formatShippingLabel,
   SHOP_CATEGORIES,
   SHOP_CATEGORY_LABELS,
   SHOP_FORMATS,
@@ -89,6 +90,8 @@ export type AdminShopProductRow = {
   category: string;
   format: string;
   price_millimes: number;
+  compare_at_price_millimes?: number | null;
+  promo_label?: string;
   storage_path: string;
   mime_type: string;
   active: boolean;
@@ -105,6 +108,7 @@ export type AdminShopCustomBundleRow = {
   items_snapshot: CustomBundleItemSnapshot[];
   subtotal_millimes: number;
   discount_millimes: number;
+  shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
   customer_phone: string;
@@ -124,6 +128,9 @@ export type AdminShopOrderRow = {
   product_format_snapshot: string;
   unit_price_millimes: number;
   quantity: number;
+  subtotal_millimes?: number;
+  discount_millimes?: number;
+  shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
   customer_phone: string;
@@ -240,6 +247,8 @@ details.edit-design input,details.edit-design select{padding:8px 10px;font-size:
 .gal-actions button{padding:6px 8px;font-size:.76rem;border-radius:8px}
 .bundle-items-ul{margin:8px 0 0;padding-left:18px;font-size:.86rem;color:var(--cream)}
 .bundle-items-ul li{margin:2px 0}
+.strike{text-decoration:line-through;color:var(--muted);font-size:.84rem;margin-right:4px}
+.badge.promo{color:#0E1620;background:var(--coral);border-color:var(--coral)}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;word-break:break-all}
 .cmd{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(14,22,32,.75);border:1px solid var(--line);color:var(--cream)}
 .qr-wrap{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
@@ -501,10 +510,22 @@ function renderShopProductTile(p: AdminShopProductRow): string {
     })
     .join("");
 
+  const promoBadgeHtml = p.promo_label
+    ? ` <span class="badge promo" dir="auto">${escapeHtml(p.promo_label)}</span>`
+    : "";
+  const compareAtHtml =
+    p.compare_at_price_millimes && p.compare_at_price_millimes > p.price_millimes
+      ? `<span class="strike" dir="ltr">${escapeHtml(formatMillimes(p.compare_at_price_millimes))}</span>`
+      : "";
+  const compareAtInputVal =
+    p.compare_at_price_millimes && p.compare_at_price_millimes > p.price_millimes
+      ? formatMillimesInput(p.compare_at_price_millimes)
+      : "";
+
   return `<article class="design-tile">
 <img class="design-thumb" src="/boutique/images/${encodeURIComponent(p.id)}" alt="${escapeHtml(p.title)}" loading="lazy">
-<div><strong dir="auto">${escapeHtml(p.title)}</strong></div>
-<div class="row"><span class="muted">${escapeHtml(catLabel)} · ${escapeHtml(p.format)} · ${escapeHtml(imageCount)} img</span><strong>${escapeHtml(formatMillimes(p.price_millimes))}</strong></div>
+<div><strong dir="auto">${escapeHtml(p.title)}</strong>${promoBadgeHtml}</div>
+<div class="row"><span class="muted">${escapeHtml(catLabel)} · ${escapeHtml(p.format)} · ${escapeHtml(imageCount)} img</span><span>${compareAtHtml}<strong>${escapeHtml(formatMillimes(p.price_millimes))}</strong></span></div>
 <div class="row">${badge}<a class="muted" href="/boutique/${encodeURIComponent(p.id)}" target="_blank" rel="noopener noreferrer">Fiche publique</a></div>
 <details class="edit-design">
 <summary>Galerie (${escapeHtml(imageCount)})</summary>
@@ -540,6 +561,14 @@ function renderShopProductTile(p: AdminShopProductRow): string {
 <input id="sp-price-${escapeHtml(p.id)}" name="price_dt" type="text" dir="ltr" inputmode="decimal" required value="${escapeHtml(formatMillimesInput(p.price_millimes))}">
 </div>
 <div>
+<label for="sp-compare-${escapeHtml(p.id)}">Prix barré (DT, optionnel)</label>
+<input id="sp-compare-${escapeHtml(p.id)}" name="compare_at_price_dt" type="text" dir="ltr" inputmode="decimal" placeholder="ex. 28" value="${escapeHtml(compareAtInputVal)}">
+</div>
+<div>
+<label for="sp-promo-${escapeHtml(p.id)}">Badge promo (optionnel)</label>
+<input id="sp-promo-${escapeHtml(p.id)}" name="promo_label" dir="auto" maxlength="40" placeholder="ex. Offre Duo" value="${escapeHtml(p.promo_label ?? "")}">
+</div>
+<div>
 <label for="sp-desc-${escapeHtml(p.id)}">Description</label>
 <textarea id="sp-desc-${escapeHtml(p.id)}" name="description" dir="auto" maxlength="500" rows="2">${escapeHtml(p.description)}</textarea>
 </div>
@@ -551,6 +580,13 @@ function renderShopProductTile(p: AdminShopProductRow): string {
 <input type="hidden" name="active" value="${nextActive}">
 <button type="submit" class="${btnClass}" style="width:100%">${btnLabel}</button>
 </form>
+<details class="confirm">
+<summary style="width:100%;text-align:center">Supprimer</summary>
+<p class="muted" style="margin:6px 0 8px">Supprime définitivement cet article et ses images. Les commandes COD passées restent conservées.</p>
+<form method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/delete">
+<button type="submit" class="danger" style="width:100%">Confirmer la suppression définitive</button>
+</form>
+</details>
 </article>`;
 }
 
@@ -607,6 +643,7 @@ function renderCustomBundleCard(b: AdminShopCustomBundleRow): string {
     b.discount_millimes > 0
       ? `<span>Remise : <strong>-${escapeHtml(formatMillimes(b.discount_millimes))}</strong></span>`
       : "";
+  const shippingLabel = formatShippingLabel(b.shipping_millimes ?? 0);
 
   const notesHtml = b.notes
     ? `<p class="muted" style="margin:6px 0 0" dir="auto">Notes : ${escapeHtml(b.notes)}</p>`
@@ -615,12 +652,13 @@ function renderCustomBundleCard(b: AdminShopCustomBundleRow): string {
   return `<article class="item">
 <div class="row">
 <div><strong class="mono" dir="ltr">${escapeHtml(b.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge}</div>
-<strong dir="ltr">${escapeHtml(formatMillimes(b.total_millimes))}</strong>
+<strong dir="ltr">Total COD : ${escapeHtml(formatMillimes(b.total_millimes))}</strong>
 </div>
 <div class="stats" dir="ltr">
 <span>Format : <strong>${escapeHtml(b.bundle_format)}</strong> · <strong>${escapeHtml(b.item_count)}</strong> planches</span>
 <span>Sous-total : <strong>${escapeHtml(formatMillimes(b.subtotal_millimes))}</strong></span>
 ${discountSpan}
+<span>Livraison : <strong>${escapeHtml(shippingLabel)}</strong></span>
 <span>Client : <strong dir="auto">${escapeHtml(b.customer_name)}</strong> (${escapeHtml(b.customer_phone)})</span>
 </div>
 ${itemsList ? `<ul class="bundle-items-ul">${itemsList}</ul>` : ""}
@@ -676,6 +714,12 @@ function renderShopOrderCard(o: AdminShopOrderRow): string {
 </details>`
       : "";
 
+  const subtotal = o.subtotal_millimes ?? o.unit_price_millimes * o.quantity;
+  const discount = o.discount_millimes ?? 0;
+  const shipping = o.shipping_millimes ?? 0;
+  const discountSpan =
+    discount > 0 ? `<span>Remise : <strong>-${escapeHtml(formatMillimes(discount))}</strong></span>` : "";
+
   const notesHtml = o.notes
     ? `<p class="muted" style="margin:6px 0 0" dir="auto">Notes : ${escapeHtml(o.notes)}</p>`
     : "";
@@ -683,10 +727,13 @@ function renderShopOrderCard(o: AdminShopOrderRow): string {
   return `<article class="item">
 <div class="row">
 <div><strong class="mono" dir="ltr">${escapeHtml(o.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge}</div>
-<strong dir="ltr">${escapeHtml(formatMillimes(o.total_millimes))}</strong>
+<strong dir="ltr">Total COD : ${escapeHtml(formatMillimes(o.total_millimes))}</strong>
 </div>
 <div class="stats" dir="ltr">
 <span>Article : <strong dir="auto">${escapeHtml(o.product_title_snapshot)}</strong> (${escapeHtml(o.product_format_snapshot)}) × <strong>${escapeHtml(o.quantity)}</strong></span>
+<span>Sous-total : <strong>${escapeHtml(formatMillimes(subtotal))}</strong></span>
+${discountSpan}
+<span>Livraison : <strong>${escapeHtml(formatShippingLabel(shipping))}</strong></span>
 <span>Client : <strong dir="auto">${escapeHtml(o.customer_name)}</strong> (${escapeHtml(o.customer_phone)})</span>
 </div>
 <p class="muted" style="margin:6px 0 0" dir="auto">Livraison : <strong>${escapeHtml(o.governorate)}</strong> — ${escapeHtml(o.address)}</p>
@@ -989,6 +1036,14 @@ ${shopBundlesList}
 <div>
 <label for="shop_price_dt">Prix (DT)</label>
 <input id="shop_price_dt" name="price_dt" type="text" dir="ltr" inputmode="decimal" required placeholder="15 ou 15.5">
+</div>
+<div>
+<label for="shop_compare_at_dt">Prix barré (DT, optionnel)</label>
+<input id="shop_compare_at_dt" name="compare_at_price_dt" type="text" dir="ltr" inputmode="decimal" placeholder="ex. 25">
+</div>
+<div>
+<label for="shop_promo_label">Badge promo (optionnel)</label>
+<input id="shop_promo_label" name="promo_label" dir="auto" maxlength="40" placeholder="Offre Duo, Best-seller…">
 </div>
 <div>
 <label for="shop_file">Images PNG/JPEG (1 à 12 fichiers, 3,5 Mo max chacun)</label>

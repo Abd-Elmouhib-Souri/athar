@@ -3,7 +3,11 @@
 import "server-only";
 
 import { PACK_THEME_LABELS } from "./phone";
-import { formatMillimes, type CustomBundleItemSnapshot } from "./shop";
+import {
+  formatMillimes,
+  formatShippingLabel,
+  type CustomBundleItemSnapshot,
+} from "./shop";
 
 export type TelegramOrderPayload = {
   id: string;
@@ -34,6 +38,9 @@ export type TelegramShopOrderPayload = {
   product_title_snapshot: string;
   product_format_snapshot: string;
   quantity: number;
+  subtotal_millimes?: number;
+  discount_millimes?: number;
+  shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
   customer_phone: string;
@@ -51,6 +58,7 @@ export type TelegramCustomBundlePayload = {
   items_snapshot: CustomBundleItemSnapshot[];
   subtotal_millimes: number;
   discount_millimes: number;
+  shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
   customer_phone: string;
@@ -172,15 +180,25 @@ export async function sendTelegramShopOrderAlert(
   const appBase = resolveAppBase();
   const packHint =
     order.image_count && order.image_count > 1 ? ` · ${order.image_count} planches` : "";
+  const subtotal = order.subtotal_millimes ?? order.total_millimes;
+  const discount = order.discount_millimes ?? 0;
+  const shipping = order.shipping_millimes ?? 0;
+
   const lines = [
     `Nouvelle commande Boutique Athar (COD)`,
     `Référence : ${order.reference}`,
     `Article : ${order.product_title_snapshot} (${order.product_format_snapshot}${packHint})`,
-    `Quantité : ${order.quantity} · Total : ${formatMillimes(order.total_millimes)}`,
-    `Client : ${order.customer_name}`,
-    `Téléphone / WhatsApp : ${order.customer_phone}`,
-    `Livraison : ${order.address}, ${order.governorate}`,
+    `Quantité : ${order.quantity}`,
+    `Sous-total : ${formatMillimes(subtotal)}`,
   ];
+  if (discount > 0) {
+    lines.push(`Remise : -${formatMillimes(discount)}`);
+  }
+  lines.push(`Livraison : ${formatShippingLabel(shipping)}`);
+  lines.push(`Total COD : ${formatMillimes(order.total_millimes)}`);
+  lines.push(`Client : ${order.customer_name}`);
+  lines.push(`Téléphone / WhatsApp : ${order.customer_phone}`);
+  lines.push(`Livraison adresse : ${order.address}, ${order.governorate}`);
   if (order.notes) {
     lines.push(`Notes : ${order.notes}`);
   }
@@ -193,12 +211,13 @@ export async function sendTelegramShopOrderAlert(
 
 /**
  * Sends a plain-text Telegram alert for a new Cash-on-Delivery (COD) custom
- * bundle order including the exact list of selected sheets, discount, and total.
+ * bundle order including the exact list of selected sheets, discount, shipping, and total.
  */
 export async function sendTelegramCustomBundleAlert(
   bundle: TelegramCustomBundlePayload,
 ): Promise<NotifyResult> {
   const appBase = resolveAppBase();
+  const shipping = bundle.shipping_millimes ?? 0;
   const itemLines = (bundle.items_snapshot ?? []).map(
     (it) => `- ${it.title} × ${it.quantity} (${formatMillimes(it.unit_price_millimes)})`,
   );
@@ -212,10 +231,11 @@ export async function sendTelegramCustomBundleAlert(
   if (bundle.discount_millimes > 0) {
     lines.push(`Remise pack : -${formatMillimes(bundle.discount_millimes)}`);
   }
-  lines.push(`Total à payer : ${formatMillimes(bundle.total_millimes)}`);
+  lines.push(`Livraison : ${formatShippingLabel(shipping)}`);
+  lines.push(`Total COD : ${formatMillimes(bundle.total_millimes)}`);
   lines.push(`Client : ${bundle.customer_name}`);
   lines.push(`Téléphone / WhatsApp : ${bundle.customer_phone}`);
-  lines.push(`Livraison : ${bundle.address}, ${bundle.governorate}`);
+  lines.push(`Livraison adresse : ${bundle.address}, ${bundle.governorate}`);
   if (bundle.notes) {
     lines.push(`Notes : ${bundle.notes}`);
   }

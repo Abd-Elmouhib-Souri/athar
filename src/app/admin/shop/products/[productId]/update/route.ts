@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { isAdminConfigured } from "@/lib/admin-auth";
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
 import {
+  MAX_PROMO_LABEL_LENGTH,
   parseDinarsToMillimes,
   VALID_SHOP_CATEGORIES,
   VALID_SHOP_FORMATS,
@@ -48,6 +49,8 @@ export async function POST(
     const category = text("category");
     const format = text("format");
     const priceMillimes = parseDinarsToMillimes(text("price_dt"));
+    const compareAtRaw = text("compare_at_price_dt");
+    const promoLabel = text("promo_label");
 
     if (title.length < 2 || title.length > 100) {
       return adminHtml(
@@ -74,6 +77,29 @@ export async function POST(
       return adminHtml(adminMessageView("Requête invalide", "Prix invalide en DT."), 400);
     }
 
+    let compareAtMillimes: number | null = null;
+    if (compareAtRaw) {
+      compareAtMillimes = parseDinarsToMillimes(compareAtRaw);
+      if (!compareAtMillimes || compareAtMillimes <= priceMillimes) {
+        return adminHtml(
+          adminMessageView(
+            "Requête invalide",
+            "Le prix barré doit être strictement supérieur au prix de vente.",
+          ),
+          400,
+        );
+      }
+    }
+    if (promoLabel.length > MAX_PROMO_LABEL_LENGTH) {
+      return adminHtml(
+        adminMessageView(
+          "Requête invalide",
+          `Le badge promo ne doit pas dépasser ${MAX_PROMO_LABEL_LENGTH} caractères.`,
+        ),
+        400,
+      );
+    }
+
     const { data, error } = await getSupabaseAdmin().rpc("admin_update_shop_product", {
       p_id: productId,
       p_title: title,
@@ -81,6 +107,8 @@ export async function POST(
       p_category: category,
       p_format: format,
       p_price_millimes: priceMillimes,
+      p_compare_at_price_millimes: compareAtMillimes,
+      p_promo_label: promoLabel,
     });
     if (error) throw error;
 
