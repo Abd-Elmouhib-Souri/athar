@@ -1,7 +1,14 @@
 // Server-rendered mobile-first HTML for the multi-café customer wallet
-// (/mes-cartes): zero client JS, Athar dark theme (#0E1620, #EFE8DA, #ED5C45).
+// (/mes-cartes): zero client JS, Dark Ambient Glassmorphism + 3D tactile stamp dots.
 
-import { escapeHtml } from "../s/[token]/views";
+import {
+  escapeHtml,
+  PUBLIC_THEME_CSS,
+  renderAtharWatermark,
+  renderPublicNav,
+  renderShopPromoAside,
+} from "@/lib/public-ui";
+import { renderTactileStampDots, STAMP_UI_CSS } from "@/lib/stamp-ui";
 
 export type CustomerCard = {
   cafe_id: string;
@@ -16,9 +23,6 @@ export type CustomerCard = {
   last_scan_at: string | null;
   last_token?: string | null;
 };
-
-// Athar mark: cream ring and stem with coral dot (inline SVG, zero network requests).
-const ATHAR_LOGO = `<svg class="mark" viewBox="0 0 88 104" width="26" height="31" aria-hidden="true"><circle cx="44" cy="56" r="25" fill="none" stroke="#EFE8DA" stroke-width="13"/><rect x="62" y="22" width="13" height="64" rx="6.5" fill="#EFE8DA"/><circle cx="44" cy="56" r="11" fill="#ED5C45"/></svg>`;
 
 function safeHttpsUrl(raw: string | null): string | null {
   if (!raw || raw.length > 500 || /[\s"<>]/.test(raw)) return null;
@@ -36,76 +40,104 @@ function formatScanDate(iso: string | null): string {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
 }
 
-const STYLE = `
-:root{--cream:#EFE8DA;--muted:#8B97A4;--coral:#ED5C45;--navy:#0E1620;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.15);--ok:#6CE08A;color-scheme:dark}
-*{box-sizing:border-box}
-html{background:#0E1620}
-body{margin:0;min-height:100vh;padding:20px 16px 44px;color:var(--cream);line-height:1.45;
-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif;
-background:radial-gradient(120% 80% at 50% 0%,#15263A 0%,#0E1620 70%) no-repeat,#0E1620}
-main{max-width:460px;margin:0 auto}
-header.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 18px}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.04em;font-size:.98rem}
-.phone-pill{font-size:.8rem;color:var(--muted);padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(14,22,32,.6)}
-h1{font-size:1.35rem;margin:0 0 6px}
-.lead{margin:0 0 18px;color:var(--muted);font-size:.92rem}
-.list{display:grid;gap:14px}
-.card{padding:20px 18px;border-radius:22px;border:1px solid var(--line);background:rgba(26,40,58,.94);box-shadow:0 12px 36px rgba(0,0,0,.35)}
-@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
-.card{background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}}
-.card.ready{border-color:rgba(108,224,138,.55);background:rgba(108,224,138,.1)}
-.cafe-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+const WALLET_CSS = `
+main.wallet-main{max-width:500px;margin:0 auto}
+.wallet-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px}
+.wallet-head h1{font-size:1.45rem;margin:0;color:#ffffff}
+.phone-pill{
+  font-size:0.8rem;
+  font-weight:700;
+  color:var(--cream);
+  padding:5px 11px;
+  border-radius:999px;
+  border:1px solid var(--line);
+  background:rgba(255,255,255,0.05);
+}
+.lead{margin:0 0 18px;color:var(--muted);font-size:0.93rem}
+.list{display:grid;gap:16px}
+.card.ready{
+  border-color:rgba(52,211,153,0.48);
+  background:linear-gradient(155deg,rgba(16,185,129,0.12),rgba(255,255,255,0.04));
+}
+.cafe-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
 .cafe-head{display:flex;align-items:center;gap:10px;min-width:0}
 .cafe-head img{flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--line)}
-.cafe-name{font-size:1.1rem;font-weight:700;margin:0;word-break:break-word}
-.badge-ready{flex:none;display:inline-block;padding:4px 10px;border-radius:999px;font-size:.76rem;font-weight:800;color:#0E1620;background:var(--ok)}
-.reward-label{margin:0 0 12px;font-size:.95rem;color:var(--cream)}
+.cafe-name{font-size:1.12rem;font-weight:800;margin:0;color:#ffffff;word-break:break-word}
+.cafe-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;flex:none}
+.badge-ready{
+  flex:none;
+  display:inline-block;
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:0.75rem;
+  font-weight:800;
+  color:#081611;
+  background:#34D399;
+}
+.reward-label{margin:0 0 4px;font-size:0.93rem;color:var(--cream)}
 .reward-label span{color:var(--muted)}
-.prog-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:.88rem}
-.prog-count{font-weight:800;font-size:1rem}
-.prog-track{width:100%;height:12px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
-.prog-fill{height:100%;border-radius:999px;background:var(--coral)}
-.card.ready .prog-fill{background:var(--ok)}
-.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}
+.prog-caption{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  margin-top:8px;
+  font-size:0.84rem;
+}
+.prog-count{font-weight:800;color:#ffffff}
+.meta{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:8px;
+  margin-top:13px;
+  padding-top:11px;
+  border-top:1px solid var(--line-soft);
+  font-size:0.81rem;
+  color:var(--muted);
+}
 .meta strong{color:var(--cream)}
-.card-foot{margin:10px 0 0;font-size:.78rem;text-align:right}
+.card-foot{margin:10px 0 0;font-size:0.78rem;text-align:right}
 .card-foot a{color:var(--muted)}
-.note-box{margin-top:20px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:rgba(14,22,32,.45);font-size:.84rem;color:var(--muted)}
+.note-box{
+  margin-top:20px;
+  padding:15px 16px;
+  border-radius:18px;
+  border:1px solid var(--line);
+  background:rgba(8,13,20,0.45);
+  font-size:0.84rem;
+  color:var(--muted);
+}
 .note-box p{margin:0 0 8px}
 .note-box p:last-child{margin-bottom:0}
-a{color:var(--cream)}
-.empty{text-align:center;padding:28px 20px}
-.empty h1{margin-bottom:10px}
-.empty p{margin:8px 0;color:var(--muted);font-size:.95rem}
-.derja{color:var(--muted);font-size:.88rem}
-.small{font-size:.8rem;margin:18px 0 0;color:var(--muted);text-align:center}
+.empty{text-align:center;padding:30px 22px}
+.empty h1{margin:0 0 10px;font-size:1.4rem;color:#ffffff}
+.empty p{margin:8px 0;color:var(--muted);font-size:0.94rem}
+.derja{color:var(--muted);font-size:0.88rem}
+.small{font-size:0.8rem;margin:18px 0 0;color:var(--muted);text-align:center}
 .small a{color:var(--muted)}
-.shop-promo{margin:16px 0 0;padding:14px 16px;border-radius:18px;border:1px solid rgba(237,92,69,.38);background:rgba(237,92,69,.09);text-align:left}
-.shop-promo strong{display:block;font-size:.94rem;color:var(--cream);margin-bottom:2px}
-.shop-promo p{margin:0 0 10px;font-size:.84rem;color:var(--muted)}
-.shop-promo-links{display:flex;flex-wrap:wrap;gap:8px}
-.shop-promo-btn{display:inline-block;padding:8px 13px;border-radius:12px;font-size:.84rem;font-weight:700;text-decoration:none;color:var(--navy);background:var(--coral)}
-.shop-promo-btn.alt{color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line)}
 `;
 
-function layout(title: string, body: string, phonePill?: string): string {
-  const pillHtml = phonePill
-    ? `<span class="phone-pill" dir="ltr">${escapeHtml(phonePill)}</span>`
-    : "";
+function layout(title: string, body: string): string {
   return `<!DOCTYPE html>
 <html lang="fr" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0E1620">
+<meta name="theme-color" content="#080d14">
 <title>${escapeHtml(title)}</title>
-<style>${STYLE}</style>
+<style>${PUBLIC_THEME_CSS}${STAMP_UI_CSS}${WALLET_CSS}</style>
 </head>
-<body><main>
-<header class="top"><div class="brand">${ATHAR_LOGO}<span>Athar</span></div>${pillHtml}</header>
+<body>
+${renderPublicNav({ active: "cards" })}
+<div class="page-shell">
+<main class="wallet-main">
 ${body}
-</main></body>
+${renderAtharWatermark()}
+</main>
+</div>
+</body>
 </html>`;
 }
 
@@ -114,13 +146,12 @@ function renderCard(c: CustomerCard): string {
   const logoHtml = safeLogo
     ? `<img src="${escapeHtml(safeLogo)}" alt="${escapeHtml(c.cafe_name)}" width="42" height="42">`
     : "";
-  const badgeHtml = c.reward_ready
+  const readyBadgeHtml = c.reward_ready
     ? `<span class="badge-ready">Récompense prête !</span>`
     : "";
-  const pct = Math.min(
-    100,
-    Math.max(0, Math.round((c.current_stamps / Math.max(1, c.stamp_threshold)) * 100)),
-  );
+  const countPillClass = c.reward_ready ? "stamp-count-pill ready" : "stamp-count-pill";
+  const countPillHtml = `<span class="${countPillClass}" dir="ltr">${escapeHtml(c.current_stamps)}/${escapeHtml(c.stamp_threshold)}</span>`;
+
   const remaining = Math.max(0, c.stamp_threshold - c.current_stamps);
   const statusHint = c.reward_ready
     ? "Présentez votre prochain scan au caissier"
@@ -138,15 +169,13 @@ function renderCard(c: CustomerCard): string {
   return `<article class="card${c.reward_ready ? " ready" : ""}">
 <div class="cafe-row">
 <div class="cafe-head">${logoHtml}<h2 class="cafe-name" dir="auto">${escapeHtml(c.cafe_name)}</h2></div>
-${badgeHtml}
+<div class="cafe-badges">${readyBadgeHtml}${countPillHtml}</div>
 </div>
 <p class="reward-label"><span>Récompense :</span> <strong dir="auto">${escapeHtml(c.reward_label)}</strong></p>
-<div class="prog-head">
+${renderTactileStampDots(c.current_stamps, c.stamp_threshold)}
+<div class="prog-caption">
 <span class="prog-count" dir="ltr">${escapeHtml(c.current_stamps)} / ${escapeHtml(c.stamp_threshold)} tampons</span>
 <span class="muted">${escapeHtml(statusHint)}</span>
-</div>
-<div class="prog-track" role="progressbar" aria-valuenow="${escapeHtml(c.current_stamps)}" aria-valuemin="0" aria-valuemax="${escapeHtml(c.stamp_threshold)}">
-<div class="prog-fill" style="width:${escapeHtml(pct)}%"></div>
 </div>
 <div class="meta" dir="ltr">
 <span><strong>${escapeHtml(rewardsText)}</strong> · ${escapeHtml(c.total_stamps)} au total</span>
@@ -155,15 +184,6 @@ ${badgeHtml}
 ${deleteLinkHtml}
 </article>`;
 }
-
-const SHOP_PROMO_CARD = `<aside class="shop-promo">
-<strong>Emporter ces planches chez soi</strong>
-<p>Packs ou pack sur mesure en livraison COD</p>
-<div class="shop-promo-links">
-<a class="shop-promo-btn" href="/boutique">Voir la boutique</a>
-<a class="shop-promo-btn alt" href="/boutique/pack-sur-mesure">Pack sur mesure</a>
-</div>
-</aside>`;
 
 /** Multi-café wallet view for an identified customer with >= 1 active card. */
 export function walletCardsView(maskedPhone: string, cards: CustomerCard[]): string {
@@ -174,18 +194,20 @@ export function walletCardsView(maskedPhone: string, cards: CustomerCard[]): str
 
   return layout(
     "Mes cartes de fidélité — Athar",
-    `<h1>Mes cartes de fidélité</h1>
+    `<div class="wallet-head">
+<h1>Mes cartes de fidélité</h1>
+<span class="phone-pill" dir="ltr">${escapeHtml(maskedPhone)}</span>
+</div>
 <p class="lead">${escapeHtml(subtitle)}</p>
 <div class="list">
 ${cards.map(renderCard).join("")}
 </div>
-${SHOP_PROMO_CARD}
+${renderShopPromoAside()}
 <aside class="note-box">
 <p>Vos cartes sont liées à ce navigateur grâce à un cookie sécurisé, sans compte ni application à installer.</p>
 <p class="derja" dir="auto">El cartes mte3ek marboutin bel téléphone hedha — blech application.</p>
 <p><a href="/confidentialite">Confidentialité et suppression des données</a></p>
 </aside>`,
-    maskedPhone,
   );
 }
 
@@ -198,7 +220,7 @@ export function walletEmptyView(): string {
 <p>Aucune carte de fidélité enregistrée sur ce téléphone pour le moment. Scannez le QR code d'un dessin Athar dans un café partenaire pour démarrer votre carte automatiquement.</p>
 <p class="derja" dir="auto">Ma 3andekch carte l tawa. Scanni el QR mta3 rasma Athar fi café bech tebda.</p>
 </section>
-${SHOP_PROMO_CARD}
+${renderShopPromoAside()}
 <p class="small"><a href="/confidentialite">Confidentialité — ce que nous gardons et comment le supprimer</a></p>`,
   );
 }

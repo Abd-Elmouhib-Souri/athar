@@ -1,19 +1,18 @@
-// Plain server-rendered HTML for the customer pages: no client JS, no web
-// fonts (system stack), all CSS inline, so the scan page stays well under
-// 2s on 4G. Athar brand: deep navy background, glass cards, cream text,
-// coral accent.
+// Plain server-rendered HTML for customer scan, home, and privacy pages:
+// zero client JS, Dark Ambient Glassmorphism theme, and SVG circular stamp ring.
+
+import {
+  ATHAR_MARK_SVG,
+  escapeHtml,
+  PUBLIC_THEME_CSS,
+  renderAtharWatermark,
+  renderShopPromoAside,
+} from "@/lib/public-ui";
+import { renderStampRing, STAMP_UI_CSS } from "@/lib/stamp-ui";
+
+export { escapeHtml };
 
 type CafeInfo = { nom: string; logoUrl: string | null };
-
-// Escape every dynamic value before it goes into the markup.
-export function escapeHtml(value: string | number): string {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 // Strict https:// validation via URL parser so a malformed DB value cannot
 // inject a javascript:, data:, or http: URL into the page.
@@ -30,89 +29,175 @@ function safeHttpsUrl(raw: string | null): string | null {
 function logo(cafe: CafeInfo): string {
   const safeUrl = safeHttpsUrl(cafe.logoUrl);
   if (!safeUrl) return "";
-  return `<img class="logo" src="${escapeHtml(safeUrl)}" alt="${escapeHtml(cafe.nom)}" width="72" height="72">`;
+  return `<img class="logo" src="${escapeHtml(safeUrl)}" alt="${escapeHtml(cafe.nom)}" width="68" height="68">`;
 }
 
-// Athar mark: cream ring and stem with the coral dot (inline, no request).
-const ATHAR_LOGO = `<svg class="mark" viewBox="0 0 88 104" width="26" height="31" aria-hidden="true"><circle cx="44" cy="56" r="25" fill="none" stroke="#EFE8DA" stroke-width="13"/><rect x="62" y="22" width="13" height="64" rx="6.5" fill="#EFE8DA"/><circle cx="44" cy="56" r="11" fill="#ED5C45"/></svg>`;
-
-// Brand tokens + components. Kept small: it ships inline with every page.
-const STYLE = `
-:root{--cream:#EFE8DA;--muted:#8B97A4;--coral:#ED5C45;--navy:#0E1620;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.15);color-scheme:dark}
-*{box-sizing:border-box}
-html{background:#0E1620}
-body{margin:0;min-height:100vh;padding:20px 16px 40px;color:var(--cream);text-align:center;line-height:1.45;
-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif;
-background:radial-gradient(120% 80% at 50% 0%,#15263A 0%,#0E1620 70%) no-repeat,#0E1620}
-main{max-width:400px;margin:0 auto}
-.top{display:flex;align-items:center;gap:8px;margin:0 0 18px;color:var(--cream);font-weight:700;letter-spacing:.04em;font-size:.95rem}
-.card{position:relative;padding:24px 20px;border-radius:24px;border:1px solid var(--line);
-background:rgba(26,40,58,.94);box-shadow:0 12px 40px rgba(0,0,0,.35)}
-@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
-.card{background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}}
-.card+.card{margin-top:14px}
+const SCAN_CSS = `
+body{text-align:center}
+main.scan-main{max-width:420px;margin:0 auto}
+.scan-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin:0 0 18px;
+}
+.scan-brand{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  color:#ffffff;
+  font-weight:800;
+  letter-spacing:0.03em;
+  font-size:0.96rem;
+  text-decoration:none;
+}
+.scan-nav-pill{
+  display:inline-flex;
+  align-items:center;
+  padding:6px 12px;
+  border-radius:999px;
+  font-size:0.78rem;
+  font-weight:700;
+  text-decoration:none;
+  color:var(--cream);
+  background:rgba(255,255,255,0.06);
+  border:1px solid var(--line);
+}
+.scan-nav-pill:hover{background:rgba(255,255,255,0.12)}
+.card+.card{margin-top:16px}
+.links{margin-top:16px}
 .links .small{margin-top:16px}
-.reward{border-color:rgba(237,92,69,.55);background:rgba(237,92,69,.16)}
-@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){.reward{background:rgba(237,92,69,.14)}}
-.logo{display:block;margin:0 auto 10px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
-h1{font-size:1.25rem;margin:0 0 6px;font-weight:700}
-.big{font-size:2rem;font-weight:800;margin:14px 0 4px;line-height:1.15}
-.big .plus{color:var(--coral)}
-.badge{display:inline-block;padding:5px 12px;border-radius:999px;font-size:.82rem;font-weight:700;
-color:var(--cream);background:rgba(255,255,255,.1);border:1px solid var(--line);margin:8px 0 4px}
+.reward{
+  margin-top:16px;
+  border-color:rgba(239,91,68,0.52);
+  background:linear-gradient(155deg,rgba(239,91,68,0.18),rgba(255,255,255,0.04));
+}
+.logo{
+  display:block;
+  margin:0 auto 10px;
+  border-radius:50%;
+  object-fit:cover;
+  border:2px solid var(--line);
+}
+h1{font-size:1.3rem;margin:0 0 6px;font-weight:800;color:#ffffff}
+.big{font-size:1.8rem;font-weight:800;margin:12px 0 4px;line-height:1.15;color:#ffffff}
+.big .plus{color:#FF7B63}
+.badge{
+  display:inline-block;
+  padding:5px 13px;
+  border-radius:999px;
+  font-size:0.82rem;
+  font-weight:700;
+  color:var(--cream);
+  background:rgba(255,255,255,0.08);
+  border:1px solid var(--line);
+  margin:6px 0 4px;
+}
 .count{font-size:1.15rem}
 .derja{color:var(--muted)}
-.reward .big{font-size:1.3rem;margin-top:4px}
-.prize{font-size:2rem;font-weight:800;margin:6px 0 10px;color:var(--cream);line-height:1.15}
-.ring{display:block;margin:10px auto 4px}
-.ring .n{font-size:40px;font-weight:800;fill:var(--cream)}
-.ring .of{font-size:16px;fill:var(--muted)}
-.left{margin:6px 0 0;font-weight:600}
-input[type=tel],input[type=password]{display:block;width:100%;margin:16px 0 12px;padding:16px 18px;font-size:1.5rem;
-letter-spacing:.08em;text-align:center;color:var(--cream);caret-color:var(--coral);
-background:rgba(14,22,32,.55);border:1px solid var(--line);border-radius:16px;outline:none}
-input::placeholder{color:#5f6b78}
-input[type=tel]:focus,input[type=password]:focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(237,92,69,.3)}
-label{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:.9rem;margin:4px 0 16px;color:var(--cream)}
-input[type=checkbox]{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--coral)}
-button{display:block;width:100%;padding:16px;font-size:1.15rem;font-weight:800;letter-spacing:.02em;
-color:var(--navy);background:var(--coral);border:0;border-radius:16px;box-shadow:0 8px 24px rgba(237,92,69,.35)}
-button:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
-.danger{color:var(--coral);background:transparent;border:1.5px solid var(--coral);box-shadow:none}
+.reward .big{font-size:1.28rem;margin-top:4px}
+.prize{font-size:1.85rem;font-weight:800;margin:6px 0 10px;color:#ffffff;line-height:1.15}
+input[type=tel],input[type=password]{
+  margin:16px 0 12px;
+  padding:15px 16px;
+  font-size:1.45rem;
+  letter-spacing:0.08em;
+  text-align:center;
+  caret-color:#ef5b44;
+  border-radius:16px;
+}
+label{
+  display:flex;
+  gap:10px;
+  align-items:flex-start;
+  text-align:left;
+  font-size:0.9rem;
+  margin:4px 0 16px;
+  color:var(--cream);
+}
+input[type=checkbox]{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:#ef5b44}
+button{
+  display:block;
+  width:100%;
+  padding:15px 18px;
+  font-size:1.08rem;
+  font-weight:800;
+  letter-spacing:0.02em;
+  color:#ffffff;
+  background:linear-gradient(135deg,#f26449 0%,#e04a32 100%);
+  border:0;
+  border-radius:16px;
+  cursor:pointer;
+  box-shadow:0 8px 24px rgba(239,91,68,0.30);
+  transition:transform 0.15s ease,filter 0.15s ease,box-shadow 0.15s ease;
+}
+button:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 10px 28px rgba(239,91,68,0.40)}
+.danger{
+  color:#FF8E7A;
+  background:rgba(239,91,68,0.1);
+  border:1.5px solid rgba(239,91,68,0.65);
+  box-shadow:none;
+}
+.danger:hover{background:rgba(239,91,68,0.18);box-shadow:none}
 .wallet-wrap{margin:16px 0 0}
-.wallet-btn{display:block;width:100%;padding:13px 16px;font-size:.98rem;font-weight:700;text-decoration:none;
-color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:14px}
-.wallet-btn:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
-.shop-promo{margin:14px 0 0;padding:12px 14px;border-radius:16px;border:1px solid rgba(237,92,69,.38);background:rgba(237,92,69,.09);text-align:left}
-.shop-promo strong{display:block;font-size:.9rem;color:var(--cream);margin-bottom:2px}
-.shop-promo p{margin:0 0 8px;font-size:.82rem;color:var(--muted)}
-.shop-promo-links{display:flex;flex-wrap:wrap;gap:8px}
-.shop-promo-btn{display:inline-block;padding:7px 12px;border-radius:10px;font-size:.82rem;font-weight:700;text-decoration:none;color:var(--navy);background:var(--coral)}
-.shop-promo-btn.alt{color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line)}
-.err{color:#FF8E7A;font-weight:600}
-.small{font-size:.8rem;margin:22px 0 0;color:var(--muted)}
+.wallet-btn{
+  display:block;
+  width:100%;
+  padding:13px 16px;
+  font-size:0.96rem;
+  font-weight:700;
+  text-decoration:none;
+  color:#ffffff;
+  background:rgba(255,255,255,0.06);
+  border:1px solid var(--line);
+  border-radius:14px;
+  transition:background 0.15s ease,border-color 0.15s ease,transform 0.15s ease;
+}
+.wallet-btn:hover{background:rgba(255,255,255,0.11);border-color:rgba(255,255,255,0.22);transform:translateY(-1px)}
+.err{color:var(--err);font-weight:600}
+.small{font-size:0.8rem;margin:20px 0 0;color:var(--muted)}
 .small a{color:var(--muted)}
-a{color:var(--cream)}
-.legal{text-align:left;line-height:1.55}
-.legal h1{font-size:1.4rem;margin-bottom:4px}
-.legal h2{font-size:1rem;margin:20px 0 6px;color:var(--coral)}
+.legal{text-align:left;line-height:1.58}
+.legal h1{font-size:1.45rem;margin-bottom:4px}
+.legal h2{font-size:1rem;margin:20px 0 6px;color:#FF7B63}
 .legal p{margin:6px 0}
-.lead{font-size:1rem;margin:8px 0 16px;color:var(--cream)}
-.steps{list-style:none;padding:0;margin:18px 0 10px;text-align:left;display:grid;gap:10px}
-.step{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(14,22,32,.45);border:1px solid var(--line)}
-.step-num{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.9rem;color:var(--navy);background:var(--coral)}
-.step-title{display:block;font-weight:700;color:var(--cream);margin-bottom:2px}
-.step-desc{display:block;font-size:.88rem;color:var(--muted)}
+.lead{font-size:0.98rem;margin:8px 0 16px;color:var(--cream)}
+.steps{list-style:none;padding:0;margin:18px 0 12px;text-align:left;display:grid;gap:10px}
+.step{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  padding:13px 14px;
+  border-radius:16px;
+  background:rgba(8,13,20,0.52);
+  border:1px solid var(--line);
+}
+.step-num{
+  flex:none;
+  width:28px;
+  height:28px;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  font-weight:800;
+  font-size:0.88rem;
+  color:#ffffff;
+  background:linear-gradient(135deg,#f26449,#e04a32);
+}
+.step-title{display:block;font-weight:700;color:#ffffff;margin-bottom:2px}
+.step-desc{display:block;font-size:0.88rem;color:var(--muted)}
 `;
 
 type LayoutOptions = {
   cardClass?: string;
+  belowCard?: string;
   title?: string;
   description?: string;
   indexable?: boolean;
 };
 
-// Shared page shell. The café name and logo are always dynamic (cafe.nom,
+// Shared customer shell. The café name and logo are always dynamic (cafe.nom,
 // cafe.logo_url); the Athar mark is the only fixed branding.
 function layout(
   cafe: CafeInfo | null,
@@ -122,6 +207,7 @@ function layout(
   const opts: LayoutOptions =
     typeof options === "string" ? { cardClass: options } : options;
   const cardClass = opts.cardClass ?? "card";
+  const belowCard = opts.belowCard ?? "";
   const title = opts.title
     ? escapeHtml(opts.title)
     : cafe
@@ -136,38 +222,27 @@ function layout(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">${robotsMeta}${descMeta}
-<meta name="theme-color" content="#0E1620">
+<meta name="theme-color" content="#080d14">
 <title>${title}</title>
-<style>${STYLE}</style>
+<style>${PUBLIC_THEME_CSS}${STAMP_UI_CSS}${SCAN_CSS}</style>
 </head>
-<body><main>
-<div class="top">${ATHAR_LOGO}<span>Athar</span></div>
+<body>
+<div class="page-shell">
+<main class="scan-main">
+<header class="scan-top">
+<a class="scan-brand" href="/boutique">${ATHAR_MARK_SVG}<span>Athar</span></a>
+<a class="scan-nav-pill" href="/mes-cartes">Mes cartes</a>
+</header>
 <div class="${escapeHtml(cardClass)}">
 ${cafe ? `${logo(cafe)}<h1 dir="auto">${escapeHtml(cafe.nom)}</h1>` : ""}
 ${body}
 </div>
-</main></body>
+${belowCard}
+${renderAtharWatermark()}
+</main>
+</div>
+</body>
 </html>`;
-}
-
-/**
- * Circular progress ring: coral arc on a faint track, rounded cap, with
- * "X/seuil" in the centre. Pure SVG, rendered on the server.
- */
-function progressRing(count: number, seuil: number): string {
-  const r = 64;
-  const circumference = 2 * Math.PI * r;
-  const ratio = seuil > 0 ? Math.min(count / seuil, 1) : 0;
-  const filled = (circumference * ratio).toFixed(2);
-  const arc =
-    ratio > 0
-      ? `<circle cx="80" cy="80" r="${r}" fill="none" stroke="#ED5C45" stroke-width="12" stroke-linecap="round" stroke-dasharray="${escapeHtml(filled)} ${escapeHtml(circumference.toFixed(2))}" transform="rotate(-90 80 80)"/>`
-      : "";
-  return `<svg class="ring" dir="ltr" viewBox="0 0 160 160" width="168" height="168" role="img" aria-label="${escapeHtml(count)} tampons sur ${escapeHtml(seuil)}">
-<circle cx="80" cy="80" r="${r}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="12"/>
-${arc}
-<text x="80" y="86" text-anchor="middle"><tspan class="n">${escapeHtml(count)}</tspan><tspan class="of" dx="2">/${escapeHtml(seuil)}</tspan></text>
-</svg>`;
 }
 
 /**
@@ -192,17 +267,31 @@ ${err}
 </form>`;
 }
 
-/** Remaining visits copy shown below the progress ring before the threshold. */
-function remainingBlock(count: number, seuil: number): string {
+/** Bilingual Arabic + French progress summary displayed below the hero card. */
+function statusBelowCard(
+  count: number,
+  seuil: number,
+  recompenseLabel: string,
+  pillText: string,
+): string {
   const remaining = Math.max(seuil - count, 0);
-  if (remaining <= 0) return "";
-  const frUnit = remaining > 1 ? "visites" : "visite";
-  const derjaUnit = remaining > 1 ? "zyarat" : "zyara";
-  return `<p class="left">Encore ${escapeHtml(remaining)} ${frUnit}</p>
-<p class="derja" dir="auto">Mazel ${escapeHtml(remaining)} ${derjaUnit}</p>`;
+  const arLine =
+    remaining > 0
+      ? `<p class="rem-ar" lang="ar" dir="rtl">مازال ${escapeHtml(remaining)} ${remaining > 1 ? "زيارات" : "زيارة"}</p>`
+      : `<p class="rem-ar" lang="ar" dir="rtl">مبروك! هديتك حاضرة</p>`;
+  const frLine =
+    remaining > 0
+      ? `<p class="rem-fr">Encore ${escapeHtml(remaining)} ${remaining > 1 ? "visites" : "visite"} pour <strong dir="auto">${escapeHtml(recompenseLabel)}</strong></p>`
+      : `<p class="rem-fr">Récompense débloquée : <strong dir="auto">${escapeHtml(recompenseLabel)}</strong></p>`;
+
+  return `<section class="status-below">
+${arLine}
+${frLine}
+<p class="info-pill">${escapeHtml(pillText)}</p>
+</section>`;
 }
 
-/** Stamp granted: "+1 tampon", the X/seuil ring, and the reward if reached. */
+/** Stamp granted: SVG circular ring, "+1 tampon · +1 طامبون", and reward card if reached. */
 export function successView(
   cafe: CafeInfo,
   token: string,
@@ -210,22 +299,27 @@ export function successView(
   seuil: number,
   recompenseLabel: string,
 ): string {
-  const left = remainingBlock(count, seuil);
-  // Threshold reached: the reward gets its own coral-tinted card, and the
-  // footer links move below it (outside any card).
-  const reward =
-    count >= seuil
-      ? `</div><div class="card reward">${rewardBlock(token, recompenseLabel)}</div><div class="links">`
-      : "";
+  const isReady = count >= seuil;
+  const actionClass = isReady ? "stamp-action ready" : "stamp-action";
+  const pillText =
+    count <= 1 ? "1er tampon validé · carte démarrée" : "Tampon du jour enregistré";
+  const rewardCard = isReady
+    ? `<div class="card reward">${rewardBlock(token, recompenseLabel)}</div>`
+    : "";
+
   return layout(
     cafe,
-    `<p class="big"><span class="plus">+1</span> tampon</p>
-${progressRing(count, seuil)}
-${left}
-<p class="derja" dir="auto">Ya3tik essa7a !</p>
-${reward}
+    `${renderStampRing(count, seuil)}
+<p class="${actionClass}"><span class="plus">+1</span> tampon · <span lang="ar" dir="rtl">+1 طامبون</span></p>
+${isReady ? `<p class="stamp-unlocked">🎁 Récompense prête !</p>` : ""}`,
+    {
+      belowCard: `${statusBelowCard(count, seuil, recompenseLabel, pillText)}
+${rewardCard}
+<div class="links">
 ${walletLink()}
-${deleteLink(token)}`,
+${deleteLink(token)}
+</div>`,
+    },
   );
 }
 
@@ -241,34 +335,30 @@ export function alreadyUsedCardView(
   seuil: number,
   recompenseLabel: string,
 ): string {
-  const left = remainingBlock(count, seuil);
-  const reward =
+  const rewardCard =
     count >= seuil
-      ? `</div><div class="card reward">${rewardBlock(token, recompenseLabel)}</div><div class="links">`
+      ? `<div class="card reward">${rewardBlock(token, recompenseLabel)}</div>`
       : "";
+
   return layout(
     cafe,
     `<p class="badge">QR code déjà utilisé</p>
-<p class="derja" dir="auto">El QR hedha ste3meltou deja — voici votre carte actuelle.</p>
-${progressRing(count, seuil)}
-${left}
-${reward}
+${renderStampRing(count, seuil)}`,
+    {
+      belowCard: `${statusBelowCard(count, seuil, recompenseLabel, "QR déjà scanné · carte à jour")}
+${rewardCard}
+<div class="links">
 ${walletLink()}
-${deleteLink(token)}`,
+${deleteLink(token)}
+</div>`,
+    },
   );
 }
 
 // Prominent link to the customer's multi-café loyalty wallet + compact editorial shop bridge.
 function walletLink(): string {
   return `<p class="wallet-wrap"><a class="wallet-btn" href="/mes-cartes">Voir toutes mes cartes</a></p>
-<aside class="shop-promo">
-<strong>Emporter ces planches chez soi</strong>
-<p>Packs ou pack sur mesure en livraison COD</p>
-<div class="shop-promo-links">
-<a class="shop-promo-btn" href="/boutique">Voir la boutique</a>
-<a class="shop-promo-btn alt" href="/boutique/pack-sur-mesure">Pack sur mesure</a>
-</div>
-</aside>`;
+${renderShopPromoAside()}`;
 }
 
 // Discreet link to the deletion confirm step, shown to an identified customer.
@@ -374,9 +464,11 @@ export function redeemedView(cafe: CafeInfo, recompenseLabel: string, seuil: num
     cafe,
     `<p class="big">Bon appétit !</p>
 <p><span dir="auto">${escapeHtml(recompenseLabel)}</span> — récompense validée.</p>
-${progressRing(0, seuil)}
-<p class="derja" dir="auto">Sa77a ! El carte rja3et men jdid.</p>
-${walletLink()}`,
+${renderStampRing(0, seuil)}
+<p class="derja" dir="auto">Sa77a ! El carte rja3et men jdid.</p>`,
+    {
+      belowCard: `<div class="links">${walletLink()}</div>`,
+    },
   );
 }
 
@@ -425,9 +517,10 @@ export function messageView(
   derja: string,
   opts: { showWalletLink?: boolean } = {},
 ): string {
-  const wallet = opts.showWalletLink ? walletLink() : "";
+  const belowCard = opts.showWalletLink ? `<div class="links">${walletLink()}</div>` : "";
   return layout(
     cafe,
-    `<p class="big">${escapeHtml(fr)}</p><p class="derja" dir="auto">${escapeHtml(derja)}</p>${wallet}`,
+    `<p class="big">${escapeHtml(fr)}</p><p class="derja" dir="auto">${escapeHtml(derja)}</p>`,
+    { belowCard },
   );
 }
