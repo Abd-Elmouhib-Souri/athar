@@ -20,31 +20,42 @@ import {
   shopProductView,
   type CodOrderFormValues,
   type ShopProduct,
+  type ShopProductImage,
 } from "../views";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF_RE = /^ATH-[A-Z0-9]{6}$/;
 
-type GetProductResult = { status: "ok"; product: ShopProduct } | { status: "not_found" };
+type GalleryResult =
+  | { status: "ok"; product: ShopProduct; images: ShopProductImage[] }
+  | { status: "not_found" };
+
 type CreateShopOrderResult =
   | { status: "ok"; order: TelegramShopOrderPayload }
   | { status: "product_unavailable" }
   | { status: "invalid"; field?: string };
 
-async function loadActiveProduct(productId: string): Promise<ShopProduct | null> {
-  const { data, error } = await getSupabaseAdmin().rpc("get_shop_product", { p_id: productId });
+async function loadActiveProductGallery(
+  productId: string,
+): Promise<{ product: ShopProduct; images: ShopProductImage[] } | null> {
+  const { data, error } = await getSupabaseAdmin().rpc("get_shop_product_gallery", {
+    p_product_id: productId,
+  });
   if (error) throw error;
-  const result = data as GetProductResult;
+  const result = data as GalleryResult;
   if (!result || result.status !== "ok" || !result.product.active) {
     return null;
   }
-  return result.product;
+  return {
+    product: result.product,
+    images: Array.isArray(result.images) ? result.images : [],
+  };
 }
 
 /**
  * GET /boutique/[productId]
- * Renders the product detail page, COD checkout form (with bound HMAC CSRF
- * token + honeypot), optional DM ordering buttons, and PRG confirmation banner.
+ * Renders the product gallery (zero-JS via ?img=...), COD checkout form (with
+ * bound HMAC CSRF token + honeypot), single DM block, and PRG confirmation banner.
  */
 export async function GET(
   request: NextRequest,
@@ -56,8 +67,8 @@ export async function GET(
   }
 
   try {
-    const product = await loadActiveProduct(productId);
-    if (!product) {
+    const loaded = await loadActiveProductGallery(productId);
+    if (!loaded) {
       return html(
         shopMessageView("Article indisponible", "Cet article n'est plus disponible à la vente."),
         404,
@@ -68,10 +79,15 @@ export async function GET(
     const rawRef = request.nextUrl.searchParams.get("ref")?.trim() ?? "";
     const confirmedRef = ordered && REF_RE.test(rawRef) ? rawRef : undefined;
 
+    const rawImg = request.nextUrl.searchParams.get("img")?.trim() ?? "";
+    const activeImageId = rawImg && UUID_RE.test(rawImg) ? rawImg : undefined;
+
     const csrfToken = createShopCsrfToken(productId);
     const res = html(
       shopProductView({
-        product,
+        product: loaded.product,
+        images: loaded.images,
+        activeImageId,
         csrfToken,
         confirmedRef,
       }),
@@ -86,12 +102,13 @@ export async function GET(
 
 function renderValidationError(
   product: ShopProduct,
+  images: ShopProductImage[],
   values: CodOrderFormValues,
   error: string,
 ) {
   const freshCsrf = createShopCsrfToken(product.id);
   const res = html(
-    shopProductView({ product, csrfToken: freshCsrf, values, error }),
+    shopProductView({ product, images, csrfToken: freshCsrf, values, error }),
     400,
   );
   res.cookies.set(SHOP_CSRF_COOKIE, freshCsrf, shopCsrfCookieOptions(SHOP_CSRF_TTL_S));
@@ -123,7 +140,6 @@ export async function POST(
       return typeof v === "string" ? v.trim() : "";
     };
 
-    // Silent honeypot check: bots filling the hidden "website" field are rejected.
     if (text("website").length > 0) {
       return html(
         shopMessageView("Requête refusée", "Votre commande n'a pas pu être validée."),
@@ -156,13 +172,14 @@ export async function POST(
       );
     }
 
-    const product = await loadActiveProduct(productId);
-    if (!product) {
+    const loaded = await loadActiveProductGallery(productId);
+    if (!loaded) {
       return html(
         shopMessageView("Article indisponible", "Cet article n'est plus disponible à la vente."),
         404,
       );
     }
+    const { product, images } = loaded;
 
     const customerName = text("customer_name");
     const rawPhone = text("customer_phone");
@@ -183,6 +200,7 @@ export async function POST(
     if (customerName.length < 2 || customerName.length > 100) {
       return renderValidationError(
         product,
+        images,
         preserved,
         "Le nom complet doit contenir entre 2 et 100 caractères.",
       );
@@ -192,6 +210,7 @@ export async function POST(
     if (!normalizedPhone) {
       return renderValidationError(
         product,
+        images,
         preserved,
         "Numéro de téléphone tunisien invalide (attendu : 8 chiffres, ex. 22 123 456).",
       );
@@ -200,6 +219,7 @@ export async function POST(
     if (!VALID_GOVERNORATES.has(governorate)) {
       return renderValidationError(
         product,
+        images,
         preserved,
         "Veuillez sélectionner un gouvernorat tunisien valide.",
       );
@@ -208,6 +228,7 @@ export async function POST(
     if (address.length < 5 || address.length > 300) {
       return renderValidationError(
         product,
+        images,
         preserved,
         "L'adresse complète doit contenir entre 5 et 300 caractères.",
       );
@@ -217,6 +238,7 @@ export async function POST(
     if (!/^\d+$/.test(qtyRaw) || quantity < 1 || quantity > 20) {
       return renderValidationError(
         product,
+        images,
         preserved,
         "La quantité doit être comprise entre 1 et 20.",
       );
@@ -225,6 +247,7 @@ export async function POST(
     if (notes.length > 300) {
       return renderValidationError(
         product,
+        images,
         preserved,
         "Les notes ne doivent pas dépasser 300 caractères.",
       );
@@ -252,19 +275,22 @@ export async function POST(
     if (result.status !== "ok") {
       return renderValidationError(
         product,
+        images,
         preserved,
         "Certaines informations de commande sont invalides. Vérifiez le formulaire.",
       );
     }
 
-    // DB-first: send Telegram alert best-effort and mark alert_sent on success.
     try {
-      const notify = await sendTelegramShopOrderAlert(result.order);
+      const notify = await sendTelegramShopOrderAlert({
+        ...result.order,
+        image_count: images.length > 1 ? images.length : undefined,
+      });
       if (notify.ok) {
         await db.rpc("mark_shop_order_alert_sent", { p_order_id: result.order.id });
       }
     } catch {
-      // Non-fatal: order is already saved and visible in /admin.
+      // Non-fatal: order is persisted and visible in /admin.
     }
 
     const res = redirectSeeOther(

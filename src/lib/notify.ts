@@ -3,7 +3,7 @@
 import "server-only";
 
 import { PACK_THEME_LABELS } from "./phone";
-import { formatMillimes } from "./shop";
+import { formatMillimes, type CustomBundleItemSnapshot } from "./shop";
 
 export type TelegramOrderPayload = {
   id: string;
@@ -34,6 +34,23 @@ export type TelegramShopOrderPayload = {
   product_title_snapshot: string;
   product_format_snapshot: string;
   quantity: number;
+  total_millimes: number;
+  customer_name: string;
+  customer_phone: string;
+  governorate: string;
+  address: string;
+  notes: string;
+  image_count?: number;
+};
+
+export type TelegramCustomBundlePayload = {
+  id: string;
+  reference: string;
+  bundle_format: string;
+  item_count: number;
+  items_snapshot: CustomBundleItemSnapshot[];
+  subtotal_millimes: number;
+  discount_millimes: number;
   total_millimes: number;
   customer_name: string;
   customer_phone: string;
@@ -153,10 +170,12 @@ export async function sendTelegramShopOrderAlert(
   order: TelegramShopOrderPayload,
 ): Promise<NotifyResult> {
   const appBase = resolveAppBase();
+  const packHint =
+    order.image_count && order.image_count > 1 ? ` · ${order.image_count} planches` : "";
   const lines = [
     `Nouvelle commande Boutique Athar (COD)`,
     `Référence : ${order.reference}`,
-    `Article : ${order.product_title_snapshot} (${order.product_format_snapshot})`,
+    `Article : ${order.product_title_snapshot} (${order.product_format_snapshot}${packHint})`,
     `Quantité : ${order.quantity} · Total : ${formatMillimes(order.total_millimes)}`,
     `Client : ${order.customer_name}`,
     `Téléphone / WhatsApp : ${order.customer_phone}`,
@@ -164,6 +183,41 @@ export async function sendTelegramShopOrderAlert(
   ];
   if (order.notes) {
     lines.push(`Notes : ${order.notes}`);
+  }
+  if (appBase) {
+    lines.push(`Admin : ${appBase}/admin`);
+  }
+
+  return postTelegramText(lines);
+}
+
+/**
+ * Sends a plain-text Telegram alert for a new Cash-on-Delivery (COD) custom
+ * bundle order including the exact list of selected sheets, discount, and total.
+ */
+export async function sendTelegramCustomBundleAlert(
+  bundle: TelegramCustomBundlePayload,
+): Promise<NotifyResult> {
+  const appBase = resolveAppBase();
+  const itemLines = (bundle.items_snapshot ?? []).map(
+    (it) => `- ${it.title} × ${it.quantity} (${formatMillimes(it.unit_price_millimes)})`,
+  );
+  const lines = [
+    `Nouveau Pack sur mesure Athar (COD)`,
+    `Référence : ${bundle.reference}`,
+    `Format : ${bundle.bundle_format} · ${bundle.item_count} planches`,
+    ...itemLines,
+    `Sous-total : ${formatMillimes(bundle.subtotal_millimes)}`,
+  ];
+  if (bundle.discount_millimes > 0) {
+    lines.push(`Remise pack : -${formatMillimes(bundle.discount_millimes)}`);
+  }
+  lines.push(`Total à payer : ${formatMillimes(bundle.total_millimes)}`);
+  lines.push(`Client : ${bundle.customer_name}`);
+  lines.push(`Téléphone / WhatsApp : ${bundle.customer_phone}`);
+  lines.push(`Livraison : ${bundle.address}, ${bundle.governorate}`);
+  if (bundle.notes) {
+    lines.push(`Notes : ${bundle.notes}`);
   }
   if (appBase) {
     lines.push(`Admin : ${appBase}/admin`);

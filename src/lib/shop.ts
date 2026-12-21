@@ -15,6 +15,17 @@ export const SHOP_CATEGORY_LABELS: Record<string, string> = {
 export const SHOP_FORMATS = ["A4", "A3", "A5", "Pack"] as const;
 export type ShopFormat = (typeof SHOP_FORMATS)[number];
 
+export const BUNDLE_FORMATS = ["A4", "A3", "A5"] as const;
+export type BundleFormat = (typeof BUNDLE_FORMATS)[number];
+
+export type CustomBundleItemSnapshot = {
+  product_id: string;
+  title: string;
+  format: string;
+  quantity: number;
+  unit_price_millimes: number;
+};
+
 export const SHOP_ORDER_STATUS_LABELS: Record<string, string> = {
   pending: "En attente",
   confirmed: "Confirmée",
@@ -53,6 +64,12 @@ export const TUNISIA_GOVERNORATES = [
 export const VALID_GOVERNORATES = new Set<string>(TUNISIA_GOVERNORATES);
 export const VALID_SHOP_CATEGORIES = new Set<string>(SHOP_CATEGORIES);
 export const VALID_SHOP_FORMATS = new Set<string>(SHOP_FORMATS);
+export const VALID_BUNDLE_FORMATS = new Set<string>(BUNDLE_FORMATS);
+
+export const MAX_PACK_IMAGES = 12;
+export const MIN_BUNDLE_ITEMS = 2;
+export const MAX_BUNDLE_ITEMS = 12;
+export const MAX_BUNDLE_ITEM_QTY = 5;
 
 const MAX_PRICE_MILLIMES = 10_000_000; // 10 000 DT
 
@@ -150,5 +167,41 @@ export function buildAdminShopConfirmWhatsAppUrl(order: {
     `Bonjour ${order.customer_name}, merci pour votre commande Athar ${order.reference} ` +
     `(${order.product_title_snapshot} × ${order.quantity}, total ${formatMillimes(order.total_millimes)}). ` +
     `Pouvez-vous nous confirmer l'adresse de livraison : ${order.address}, ${order.governorate} ?`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+}
+
+/** Builds a pre-filled WhatsApp DM URL for composing a custom bundle directly by DM. */
+export function buildCustomBundleDmWhatsAppUrl(): string | null {
+  const raw = process.env.SHOP_WHATSAPP_PHONE?.trim();
+  if (!raw) return null;
+
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.length === 8) digits = `216${digits}`;
+  if (!/^\d{8,15}$/.test(digits)) return null;
+
+  const msg =
+    "Bonjour Athar ! Je souhaite composer un pack sur mesure de planches de coloriage. Pouvez-vous m'aider à finaliser ma sélection ?";
+  return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+}
+
+/** Builds an operator WhatsApp confirmation link for a COD custom bundle order. */
+export function buildAdminCustomBundleConfirmWhatsAppUrl(bundle: {
+  reference: string;
+  bundle_format: string;
+  item_count: number;
+  total_millimes: number;
+  customer_name: string;
+  customer_phone: string;
+  governorate: string;
+  address: string;
+}): string | null {
+  const digits = bundle.customer_phone.replace(/\D/g, "");
+  if (!/^216[0-9]{8}$/.test(digits)) return null;
+
+  const msg =
+    `Bonjour ${bundle.customer_name}, merci pour votre pack sur mesure Athar ${bundle.reference} ` +
+    `(${bundle.item_count} planches · format ${bundle.bundle_format}, total ${formatMillimes(bundle.total_millimes)}). ` +
+    `Pouvez-vous nous confirmer l'adresse de livraison : ${bundle.address}, ${bundle.governorate} ?`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
