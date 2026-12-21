@@ -1,6 +1,6 @@
-// Shared "Athar — Éditorial Épuré" design tokens, calligraphic inline SVG
-// logotype, minimalist sticky navigation, Noir Encre footer, back pill, and
-// loyalty-to-shop bridge (100% CSS + inline SVG, zero client JavaScript).
+// Shared "Athar — Éditorial Épuré" design tokens, official brand logo,
+// minimalist sticky navigation, Noir Encre footer, back pill, and
+// loyalty-to-shop bridge (100% CSS + static asset/inline SVG, zero client JS).
 
 import { buildCustomBundleDmWhatsAppUrl, buildShopInstagramUrl } from "./shop";
 
@@ -16,22 +16,23 @@ export function escapeHtml(value: string | number): string {
     .replace(/'/g, "&#39;");
 }
 
-// Calligraphic lowercase "a" monogram in Noir Encre (#12161A) crossed by a fine
-// Or Sable (#C6922C) golden curve (inline SVG, zero external requests).
-export const ATHAR_MARK_SVG = `<svg class="athar-monogram" viewBox="0 0 44 44" width="30" height="30" aria-hidden="true"><path d="M13 15.5c2.2-3.4 6.1-5.2 10.6-5.2 6.4 0 10.2 3.4 10.2 9.4v12.8c0 2.1.7 3 2 3.2v1.6c-1.1.3-2.3.5-3.4.5-2.6 0-4.3-1.4-4.7-4.1-2.3 2.7-5.6 4.2-9.4 4.2-4.8 0-8.4-3-8.4-7.6 0-5.4 4.5-8.4 12.1-9.3l5.7-.7v-1.2c0-3.7-2.2-5.8-5.9-5.8-3.2 0-5.4 1.3-6.4 3.7l-2.4-1.5zm14.7 7.6-4.9.6c-4.7.6-6.9 2.3-6.9 5.5 0 2.7 2 4.5 4.8 4.5 3.8 0 7-2.8 7-6.8v-3.8z" fill="#12161A"/><path d="M5.5 31.5C13.8 25.2 25.4 18.6 39 14.2" fill="none" stroke="#C6922C" stroke-width="2.2" stroke-linecap="round"/></svg>`;
-
-// Light variant of the monogram for the Noir Encre (#12161A) footer.
-const ATHAR_MARK_LIGHT_SVG = `<svg class="athar-monogram" viewBox="0 0 44 44" width="28" height="28" aria-hidden="true"><path d="M13 15.5c2.2-3.4 6.1-5.2 10.6-5.2 6.4 0 10.2 3.4 10.2 9.4v12.8c0 2.1.7 3 2 3.2v1.6c-1.1.3-2.3.5-3.4.5-2.6 0-4.3-1.4-4.7-4.1-2.3 2.7-5.6 4.2-9.4 4.2-4.8 0-8.4-3-8.4-7.6 0-5.4 4.5-8.4 12.1-9.3l5.7-.7v-1.2c0-3.7-2.2-5.8-5.9-5.8-3.2 0-5.4 1.3-6.4 3.7l-2.4-1.5zm14.7 7.6-4.9.6c-4.7.6-6.9 2.3-6.9 5.5 0 2.7 2 4.5 4.8 4.5 3.8 0 7-2.8 7-6.8v-3.8z" fill="#FAFAF9"/><path d="M5.5 31.5C13.8 25.2 25.4 18.6 39 14.2" fill="none" stroke="#C6922C" stroke-width="2.2" stroke-linecap="round"/></svg>`;
-
 // Subtle monogram watermark for customer loyalty footers.
 const ATHAR_WATERMARK_SVG = `<svg class="wm-glyph" viewBox="0 0 44 44" width="34" height="34" aria-hidden="true"><path d="M13 15.5c2.2-3.4 6.1-5.2 10.6-5.2 6.4 0 10.2 3.4 10.2 9.4v12.8c0 2.1.7 3 2 3.2v1.6c-1.1.3-2.3.5-3.4.5-2.6 0-4.3-1.4-4.7-4.1-2.3 2.7-5.6 4.2-9.4 4.2-4.8 0-8.4-3-8.4-7.6 0-5.4 4.5-8.4 12.1-9.3l5.7-.7v-1.2c0-3.7-2.2-5.8-5.9-5.8-3.2 0-5.4 1.3-6.4 3.7l-2.4-1.5zm14.7 7.6-4.9.6c-4.7.6-6.9 2.3-6.9 5.5 0 2.7 2 4.5 4.8 4.5 3.8 0 7-2.8 7-6.8v-3.8z" fill="currentColor"/><path d="M5.5 31.5C13.8 25.2 25.4 18.6 39 14.2" fill="none" stroke="#C6922C" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
 const ICON_ARROW_LEFT = `<svg class="back-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>`;
 
-/** Renders the inline SVG monogram + calligraphic serif wordmark "a Athar". */
+const BRAND_LOGO_IMG = `<img src="/brand/logo.png" alt="Athar" class="brand-logo" decoding="async" />`;
+
+/**
+ * Renders the official transparent PNG Athar logo. On dark backgrounds
+ * ("light" variant, e.g. Noir Encre footer), wraps it in a Blanc Coton badge
+ * so both Noir Encre and Or Sable remain crisp without color inversion.
+ */
 export function renderBrandLockup(variant: "dark" | "light" = "dark"): string {
-  const mark = variant === "light" ? ATHAR_MARK_LIGHT_SVG : ATHAR_MARK_SVG;
-  return `<span class="brand-lockup">${mark}<span class="brand-wordmark">Athar</span></span>`;
+  if (variant === "light") {
+    return `<span class="footer-brand-badge">${BRAND_LOGO_IMG}</span>`;
+  }
+  return BRAND_LOGO_IMG;
 }
 
 /**
@@ -98,19 +99,22 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   background:var(--athar-surface);
   box-shadow:var(--shadow-soft);
 }
-.brand-lockup{
+.brand-logo{
+  display:block;
+  height:36px;
+  width:auto;
+  max-width:100%;
+  object-fit:contain;
+}
+.footer-brand-badge{
   display:inline-flex;
   align-items:center;
-  gap:8px;
+  background:var(--athar-surface);
+  padding:6px 12px;
+  border-radius:10px;
 }
-.athar-monogram{flex:none;display:block}
-.brand-wordmark{
-  font-family:var(--font-serif);
-  font-style:italic;
-  font-weight:600;
-  font-size:1.38rem;
-  letter-spacing:0.01em;
-  line-height:1;
+.footer-brand-badge .brand-logo{
+  height:28px;
 }
 .pub-nav{
   position:sticky;
@@ -159,6 +163,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   border-bottom:2px solid var(--athar-gold);
 }
 @media (max-width:640px){
+  .brand-logo{height:28px}
   .pub-nav-inner{
     padding:11px 14px;
     gap:10px;
