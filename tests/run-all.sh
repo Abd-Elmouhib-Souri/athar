@@ -21,6 +21,7 @@ SUITES=(
   "wallet-and-auth.test.sh"
   "shop.test.sh"
   "shop-packs.test.sh"
+  "shop-delete-offers.test.sh"
 )
 
 FAILED_SUITES=0
