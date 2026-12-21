@@ -27,6 +27,7 @@ import { html, serverError } from "../../s/[token]/shared";
 import {
   shopCustomBundleView,
   shopMessageView,
+  type ConfirmedOrderSummary,
   type CustomBundleFormValues,
   type ShopProduct,
 } from "../views";
@@ -34,6 +35,10 @@ import {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF_RE = /^ATH-[A-Z0-9]{6}$/;
 const BUNDLE_CSRF_SCOPE = "custom-bundle";
+
+type BundleSummaryResult =
+  | { status: "ok"; summary: ConfirmedOrderSummary }
+  | { status: "not_found" };
 
 type CreateBundleResult =
   | { status: "ok"; bundle: TelegramCustomBundlePayload }
@@ -60,12 +65,24 @@ export async function GET(request: NextRequest) {
     const rawRef = request.nextUrl.searchParams.get("ref")?.trim() ?? "";
     const confirmedRef = ordered && REF_RE.test(rawRef) ? rawRef : undefined;
 
+    let confirmedSummary: ConfirmedOrderSummary | undefined;
+    if (confirmedRef) {
+      const { data: sumData } = await getSupabaseAdmin().rpc("get_shop_custom_bundle_summary", {
+        p_reference: confirmedRef,
+      });
+      const sumRes = sumData as BundleSummaryResult | null;
+      if (sumRes?.status === "ok") {
+        confirmedSummary = sumRes.summary;
+      }
+    }
+
     const csrfToken = createShopCsrfToken(BUNDLE_CSRF_SCOPE);
     const res = html(
       shopCustomBundleView({
         products,
         csrfToken,
         confirmedRef,
+        confirmedSummary,
       }),
       200,
     );
