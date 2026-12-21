@@ -37,6 +37,8 @@ export const STAMP_UI_CSS = `
   align-items:center;
   justify-content:center;
   gap:8px;
+  direction:ltr;
+  unicode-bidi:isolate;
   margin:10px auto 2px;
   padding:8px 18px;
   border-radius:999px;
