@@ -80,8 +80,12 @@ a{color:var(--cream)}
 .derja{color:var(--muted);font-size:.88rem}
 .small{font-size:.8rem;margin:18px 0 0;color:var(--muted);text-align:center}
 .small a{color:var(--muted)}
-.shop-link-wrap{margin:14px 0 0;text-align:center}
-.shop-link{display:inline-block;padding:10px 16px;border-radius:14px;font-size:.9rem;font-weight:700;text-decoration:none;color:var(--cream);background:rgba(255,255,255,.07);border:1px solid var(--line)}
+.shop-promo{margin:16px 0 0;padding:14px 16px;border-radius:18px;border:1px solid rgba(237,92,69,.38);background:rgba(237,92,69,.09);text-align:left}
+.shop-promo strong{display:block;font-size:.94rem;color:var(--cream);margin-bottom:2px}
+.shop-promo p{margin:0 0 10px;font-size:.84rem;color:var(--muted)}
+.shop-promo-links{display:flex;flex-wrap:wrap;gap:8px}
+.shop-promo-btn{display:inline-block;padding:8px 13px;border-radius:12px;font-size:.84rem;font-weight:700;text-decoration:none;color:var(--navy);background:var(--coral)}
+.shop-promo-btn.alt{color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line)}
 `;
 
 function layout(title: string, body: string, phonePill?: string): string {
@@ -152,6 +156,15 @@ ${deleteLinkHtml}
 </article>`;
 }
 
+const SHOP_PROMO_CARD = `<aside class="shop-promo">
+<strong>Emporter ces planches chez soi</strong>
+<p>Packs ou pack sur mesure en livraison COD</p>
+<div class="shop-promo-links">
+<a class="shop-promo-btn" href="/boutique">Voir la boutique</a>
+<a class="shop-promo-btn alt" href="/boutique/pack-sur-mesure">Pack sur mesure</a>
+</div>
+</aside>`;
+
 /** Multi-café wallet view for an identified customer with >= 1 active card. */
 export function walletCardsView(maskedPhone: string, cards: CustomerCard[]): string {
   const subtitle =
@@ -166,7 +179,7 @@ export function walletCardsView(maskedPhone: string, cards: CustomerCard[]): str
 <div class="list">
 ${cards.map(renderCard).join("")}
 </div>
-<p class="shop-link-wrap"><a class="shop-link" href="/boutique">Découvrir la boutique Athar</a></p>
+${SHOP_PROMO_CARD}
 <aside class="note-box">
 <p>Vos cartes sont liées à ce navigateur grâce à un cookie sécurisé, sans compte ni application à installer.</p>
 <p class="derja" dir="auto">El cartes mte3ek marboutin bel téléphone hedha — blech application.</p>
@@ -185,7 +198,7 @@ export function walletEmptyView(): string {
 <p>Aucune carte de fidélité enregistrée sur ce téléphone pour le moment. Scannez le QR code d'un dessin Athar dans un café partenaire pour démarrer votre carte automatiquement.</p>
 <p class="derja" dir="auto">Ma 3andekch carte l tawa. Scanni el QR mta3 rasma Athar fi café bech tebda.</p>
 </section>
-<p class="shop-link-wrap"><a class="shop-link" href="/boutique">Découvrir la boutique Athar</a></p>
+${SHOP_PROMO_CARD}
 <p class="small"><a href="/confidentialite">Confidentialité — ce que nous gardons et comment le supprimer</a></p>`,
   );
 }

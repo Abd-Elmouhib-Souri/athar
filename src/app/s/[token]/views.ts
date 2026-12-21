@@ -83,8 +83,12 @@ button:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
 .wallet-btn{display:block;width:100%;padding:13px 16px;font-size:.98rem;font-weight:700;text-decoration:none;
 color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:14px}
 .wallet-btn:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
-.shop-sub{margin:10px 0 0;font-size:.86rem}
-.shop-sub a{color:var(--muted);text-decoration:underline}
+.shop-promo{margin:14px 0 0;padding:12px 14px;border-radius:16px;border:1px solid rgba(237,92,69,.38);background:rgba(237,92,69,.09);text-align:left}
+.shop-promo strong{display:block;font-size:.9rem;color:var(--cream);margin-bottom:2px}
+.shop-promo p{margin:0 0 8px;font-size:.82rem;color:var(--muted)}
+.shop-promo-links{display:flex;flex-wrap:wrap;gap:8px}
+.shop-promo-btn{display:inline-block;padding:7px 12px;border-radius:10px;font-size:.82rem;font-weight:700;text-decoration:none;color:var(--navy);background:var(--coral)}
+.shop-promo-btn.alt{color:var(--cream);background:rgba(255,255,255,.08);border:1px solid var(--line)}
 .err{color:#FF8E7A;font-weight:600}
 .small{font-size:.8rem;margin:22px 0 0;color:var(--muted)}
 .small a{color:var(--muted)}
@@ -254,10 +258,17 @@ ${deleteLink(token)}`,
   );
 }
 
-// Prominent link to the customer's multi-café loyalty wallet + discreet shop bridge.
+// Prominent link to the customer's multi-café loyalty wallet + compact editorial shop bridge.
 function walletLink(): string {
   return `<p class="wallet-wrap"><a class="wallet-btn" href="/mes-cartes">Voir toutes mes cartes</a></p>
-<p class="shop-sub"><a href="/boutique">Découvrir la boutique Athar</a></p>`;
+<aside class="shop-promo">
+<strong>Emporter ces planches chez soi</strong>
+<p>Packs ou pack sur mesure en livraison COD</p>
+<div class="shop-promo-links">
+<a class="shop-promo-btn" href="/boutique">Voir la boutique</a>
+<a class="shop-promo-btn alt" href="/boutique/pack-sur-mesure">Pack sur mesure</a>
+</div>
+</aside>`;
 }
 
 // Discreet link to the deletion confirm step, shown to an identified customer.

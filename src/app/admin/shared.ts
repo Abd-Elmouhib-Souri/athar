@@ -72,6 +72,9 @@ export async function loadAdminOverview(): Promise<AdminOverview> {
     designs: Array.isArray(parsed.designs) ? parsed.designs : [],
     shop_products: Array.isArray(parsed.shop_products) ? parsed.shop_products : [],
     shop_orders: Array.isArray(parsed.shop_orders) ? parsed.shop_orders : [],
+    shop_custom_bundles: Array.isArray(parsed.shop_custom_bundles)
+      ? parsed.shop_custom_bundles
+      : [],
     invite_code: inviteCode,
     invite_url: inviteUrl,
     invite_qr_svg: inviteQrSvg,

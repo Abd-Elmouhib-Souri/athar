@@ -20,6 +20,7 @@ SUITES=(
   "onboarding.test.sh"
   "wallet-and-auth.test.sh"
   "shop.test.sh"
+  "shop-packs.test.sh"
 )
 
 FAILED_SUITES=0
