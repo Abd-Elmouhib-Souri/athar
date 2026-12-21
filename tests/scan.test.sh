@@ -34,7 +34,8 @@ http_request POST "/s/${TEST_TOKEN_SCAN_1}" \
   -H "Origin: ${TEST_BASE_URL}" \
   -d "telephone=${TEST_PHONE}&consentement=1"
 assert_status "POST /s/[token] with consent grants stamp" "200"
-assert_body_contains "Stamp confirmation displayed" "+1</span> tampon"
+assert_body_contains "Stamp confirmation displayed" "tampon+1"
+assert_body_not_contains "No residual Arabic stamp label" "طامبون"
 assert_header_contains "Scan response sets HttpOnly cookie" "set-cookie" "HttpOnly"
 
 SIGNED_PHONE_COOKIE="$(extract_cookie "athar_tel")"
@@ -50,13 +51,13 @@ http_request GET "/s/${TEST_TOKEN_SCAN_2}" \
   -H "Cookie: athar_tel=+216${SCAN_PHONE_DIGITS}"
 assert_status "GET /s/[token2] with unsigned cookie shows form" "200"
 assert_body_contains "Unsigned cookie rejected (phone input rendered)" 'name="telephone"'
-assert_body_not_contains "Unsigned cookie does not grant a stamp" "+1</span> tampon"
+assert_body_not_contains "Unsigned cookie does not grant a stamp" "tampon+1"
 
 http_request GET "/s/${TEST_TOKEN_SCAN_2}" \
   -H "Cookie: athar_tel=+216${SCAN_PHONE_DIGITS}.forged_hmac_signature"
 assert_status "GET /s/[token2] with forged signature shows form" "200"
 assert_body_contains "Forged signature rejected (phone input rendered)" 'name="telephone"'
-assert_body_not_contains "Forged signature does not grant a stamp" "+1</span> tampon"
+assert_body_not_contains "Forged signature does not grant a stamp" "tampon+1"
 
 # 5. Re-scan of used token by SAME verified customer -> 409 + live progress ring.
 http_request GET "/s/${TEST_TOKEN_SCAN_1}" \

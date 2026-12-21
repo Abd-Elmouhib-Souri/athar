@@ -291,7 +291,7 @@ ${frLine}
 </section>`;
 }
 
-/** Stamp granted: SVG circular ring, "+1 tampon · +1 طامبون", and reward card if reached. */
+/** Stamp granted: SVG circular ring, "tampon+1" badge, and reward card if reached. */
 export function successView(
   cafe: CafeInfo,
   token: string,
@@ -310,7 +310,7 @@ export function successView(
   return layout(
     cafe,
     `${renderStampRing(count, seuil)}
-<p class="${actionClass}"><span class="plus">+1</span> tampon · <span lang="ar" dir="rtl">+1 طامبون</span></p>
+<p class="${actionClass}" dir="ltr">tampon+1</p>
 ${isReady ? `<p class="stamp-unlocked">🎁 Récompense prête !</p>` : ""}`,
     {
       belowCard: `${statusBelowCard(count, seuil, recompenseLabel, pillText)}
