@@ -3,6 +3,7 @@
 
 import { buildWhatsAppOrderUrl, ORDER_STATUS_LABELS, PACK_THEME_LABELS } from "@/lib/phone";
 import {
+  buildAdminCustomBundleConfirmWhatsAppUrl,
   buildAdminShopConfirmWhatsAppUrl,
   formatMillimes,
   formatMillimesInput,
@@ -10,6 +11,7 @@ import {
   SHOP_CATEGORY_LABELS,
   SHOP_FORMATS,
   SHOP_ORDER_STATUS_LABELS,
+  type CustomBundleItemSnapshot,
 } from "@/lib/shop";
 
 import { escapeHtml } from "../s/[token]/views";
@@ -75,6 +77,11 @@ export type AdminOrderRow = {
   updated_at: string;
 };
 
+export type AdminShopProductImageRef = {
+  id: string;
+  position: number;
+};
+
 export type AdminShopProductRow = {
   id: string;
   title: string;
@@ -85,6 +92,27 @@ export type AdminShopProductRow = {
   storage_path: string;
   mime_type: string;
   active: boolean;
+  image_count?: number;
+  images?: AdminShopProductImageRef[];
+  created_at: string;
+};
+
+export type AdminShopCustomBundleRow = {
+  id: string;
+  reference: string;
+  bundle_format: string;
+  item_count: number;
+  items_snapshot: CustomBundleItemSnapshot[];
+  subtotal_millimes: number;
+  discount_millimes: number;
+  total_millimes: number;
+  customer_name: string;
+  customer_phone: string;
+  governorate: string;
+  address: string;
+  notes: string;
+  status: string;
+  alert_sent: boolean;
   created_at: string;
 };
 
@@ -114,6 +142,7 @@ export type AdminOverview = {
   designs: AdminDesignRow[];
   shop_products: AdminShopProductRow[];
   shop_orders: AdminShopOrderRow[];
+  shop_custom_bundles: AdminShopCustomBundleRow[];
   invite_code: string;
   invite_url: string;
   invite_qr_svg: string;
@@ -204,6 +233,13 @@ details.edit-design summary::-webkit-details-marker{display:none}
 details.edit-design[open]{padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(14,22,32,.65)}
 details.edit-design .edit-fields{display:grid;gap:8px;margin-top:8px}
 details.edit-design input,details.edit-design select{padding:8px 10px;font-size:.86rem}
+.gal-list{display:grid;gap:8px;margin:8px 0}
+.gal-row{display:flex;align-items:center;gap:8px;padding:6px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.gal-row img{width:40px;height:52px;object-fit:contain;border-radius:6px;background:#fff;padding:2px;flex:none}
+.gal-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.gal-actions button{padding:6px 8px;font-size:.76rem;border-radius:8px}
+.bundle-items-ul{margin:8px 0 0;padding-left:18px;font-size:.86rem;color:var(--cream)}
+.bundle-items-ul li{margin:2px 0}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;word-break:break-all}
 .cmd{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(14,22,32,.75);border:1px solid var(--line);color:var(--cream)}
 .qr-wrap{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
@@ -437,11 +473,52 @@ function renderShopProductTile(p: AdminShopProductRow): string {
     (f) => `<option value="${f}"${p.format === f ? " selected" : ""}>${escapeHtml(f)}</option>`,
   ).join("");
 
+  const images = Array.isArray(p.images) ? p.images : [];
+  const imageCount = p.image_count ?? Math.max(images.length, 1);
+
+  const galleryItemsHtml = images
+    .map((img, idx) => {
+      const isCover = idx === 0 || img.position === 0;
+      const thumbUrl = `/boutique/images/${encodeURIComponent(p.id)}?img=${encodeURIComponent(img.id)}`;
+      const coverControl = isCover
+        ? `<span class="badge on">Couverture</span>`
+        : `<form class="inline" method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/images/${encodeURIComponent(img.id)}">
+<input type="hidden" name="action" value="set_cover">
+<button type="submit" class="secondary">Couverture</button>
+</form>`;
+      const deleteControl =
+        images.length > 1
+          ? `<form class="inline" method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/images/${encodeURIComponent(img.id)}">
+<input type="hidden" name="action" value="delete">
+<button type="submit" class="danger">Suppr.</button>
+</form>`
+          : "";
+      return `<div class="gal-row">
+<img src="${thumbUrl}" alt="Planche ${idx + 1}" loading="lazy">
+<span class="muted">#${idx + 1}</span>
+<div class="gal-actions">${coverControl}${deleteControl}</div>
+</div>`;
+    })
+    .join("");
+
   return `<article class="design-tile">
 <img class="design-thumb" src="/boutique/images/${encodeURIComponent(p.id)}" alt="${escapeHtml(p.title)}" loading="lazy">
 <div><strong dir="auto">${escapeHtml(p.title)}</strong></div>
-<div class="row"><span class="muted">${escapeHtml(catLabel)} · ${escapeHtml(p.format)}</span><strong>${escapeHtml(formatMillimes(p.price_millimes))}</strong></div>
+<div class="row"><span class="muted">${escapeHtml(catLabel)} · ${escapeHtml(p.format)} · ${escapeHtml(imageCount)} img</span><strong>${escapeHtml(formatMillimes(p.price_millimes))}</strong></div>
 <div class="row">${badge}<a class="muted" href="/boutique/${encodeURIComponent(p.id)}" target="_blank" rel="noopener noreferrer">Fiche publique</a></div>
+<details class="edit-design">
+<summary>Galerie (${escapeHtml(imageCount)})</summary>
+<div class="gal-list">${galleryItemsHtml}</div>
+<form method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/images" enctype="multipart/form-data">
+<div class="edit-fields">
+<div>
+<label for="sp-addimg-${escapeHtml(p.id)}">Ajouter des images (PNG/JPEG)</label>
+<input id="sp-addimg-${escapeHtml(p.id)}" type="file" name="files" accept="image/png,image/jpeg" multiple required>
+</div>
+<button type="submit" class="secondary" style="width:100%">Ajouter au pack</button>
+</div>
+</form>
+</details>
 <details class="edit-design">
 <summary>Modifier</summary>
 <form method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/update">
@@ -474,6 +551,86 @@ function renderShopProductTile(p: AdminShopProductRow): string {
 <input type="hidden" name="active" value="${nextActive}">
 <button type="submit" class="${btnClass}" style="width:100%">${btnLabel}</button>
 </form>
+</article>`;
+}
+
+function renderCustomBundleCard(b: AdminShopCustomBundleRow): string {
+  const statusLabel = SHOP_ORDER_STATUS_LABELS[b.status] ?? b.status;
+  const statusClass = /^[a-z_]+$/.test(b.status) ? b.status : "pending";
+  const alertBadge = b.alert_sent
+    ? `<span class="badge on">Alerte envoyée</span>`
+    : `<span class="badge alert-err">Alerte non envoyée</span>`;
+
+  const waUrl = buildAdminCustomBundleConfirmWhatsAppUrl(b);
+  const waButton = waUrl
+    ? `<a class="btn wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">Confirmer sur WhatsApp</a>`
+    : "";
+
+  let nextAction = "";
+  if (b.status === "pending") {
+    nextAction = `<form class="inline" method="post" action="/admin/shop/bundles/${encodeURIComponent(b.id)}/status">
+<input type="hidden" name="status" value="confirmed">
+<button type="submit" class="primary">Confirmer</button>
+</form>`;
+  } else if (b.status === "confirmed") {
+    nextAction = `<form class="inline" method="post" action="/admin/shop/bundles/${encodeURIComponent(b.id)}/status">
+<input type="hidden" name="status" value="shipped">
+<button type="submit" class="secondary">Expédier</button>
+</form>`;
+  } else if (b.status === "shipped") {
+    nextAction = `<form class="inline" method="post" action="/admin/shop/bundles/${encodeURIComponent(b.id)}/status">
+<input type="hidden" name="status" value="delivered">
+<button type="submit" class="primary">Marquer livrée</button>
+</form>`;
+  }
+
+  const cancelControl =
+    b.status === "pending" || b.status === "confirmed" || b.status === "shipped"
+      ? `<details class="confirm">
+<summary>Annuler</summary>
+<p class="muted">Ce pack sur mesure passera au statut « Annulée ».</p>
+<form method="post" action="/admin/shop/bundles/${encodeURIComponent(b.id)}/status">
+<input type="hidden" name="status" value="cancelled">
+<button type="submit" class="danger">Confirmer l'annulation</button>
+</form>
+</details>`
+      : "";
+
+  const itemsList = (Array.isArray(b.items_snapshot) ? b.items_snapshot : [])
+    .map(
+      (it) =>
+        `<li><span dir="auto">${escapeHtml(it.title)}</span> × <strong dir="ltr">${escapeHtml(it.quantity)}</strong> <span class="muted" dir="ltr">(${escapeHtml(formatMillimes(it.unit_price_millimes))})</span></li>`,
+    )
+    .join("");
+
+  const discountSpan =
+    b.discount_millimes > 0
+      ? `<span>Remise : <strong>-${escapeHtml(formatMillimes(b.discount_millimes))}</strong></span>`
+      : "";
+
+  const notesHtml = b.notes
+    ? `<p class="muted" style="margin:6px 0 0" dir="auto">Notes : ${escapeHtml(b.notes)}</p>`
+    : "";
+
+  return `<article class="item">
+<div class="row">
+<div><strong class="mono" dir="ltr">${escapeHtml(b.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge}</div>
+<strong dir="ltr">${escapeHtml(formatMillimes(b.total_millimes))}</strong>
+</div>
+<div class="stats" dir="ltr">
+<span>Format : <strong>${escapeHtml(b.bundle_format)}</strong> · <strong>${escapeHtml(b.item_count)}</strong> planches</span>
+<span>Sous-total : <strong>${escapeHtml(formatMillimes(b.subtotal_millimes))}</strong></span>
+${discountSpan}
+<span>Client : <strong dir="auto">${escapeHtml(b.customer_name)}</strong> (${escapeHtml(b.customer_phone)})</span>
+</div>
+${itemsList ? `<ul class="bundle-items-ul">${itemsList}</ul>` : ""}
+<p class="muted" style="margin:6px 0 0" dir="auto">Livraison : <strong>${escapeHtml(b.governorate)}</strong> — ${escapeHtml(b.address)}</p>
+${notesHtml}
+<div class="actions">
+${nextAction}
+${waButton}
+</div>
+${cancelControl}
 </article>`;
 }
 
@@ -740,6 +897,11 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
 </div>
 </section>`;
 
+  const shopBundlesList =
+    overview.shop_custom_bundles.length > 0
+      ? `<div class="list">${overview.shop_custom_bundles.map(renderCustomBundleCard).join("")}</div>`
+      : `<p class="muted">Aucun pack sur mesure commandé pour le moment.</p>`;
+
   const shopOrdersList =
     overview.shop_orders.length > 0
       ? `<div class="list">${overview.shop_orders.map(renderShopOrderCard).join("")}</div>`
@@ -800,6 +962,11 @@ ${shopOrdersList}
 </section>
 
 <section class="card">
+<h2>Packs sur mesure (COD) (${escapeHtml(overview.shop_custom_bundles.length)})</h2>
+${shopBundlesList}
+</section>
+
+<section class="card">
 <div class="row" style="margin-bottom:8px">
 <h2 style="margin:0">Boutique — Articles en vente (${escapeHtml(overview.shop_products.length)})</h2>
 <a class="btn" href="/boutique" target="_blank" rel="noopener noreferrer">Voir /boutique</a>
@@ -824,8 +991,8 @@ ${shopOrdersList}
 <input id="shop_price_dt" name="price_dt" type="text" dir="ltr" inputmode="decimal" required placeholder="15 ou 15.5">
 </div>
 <div>
-<label for="shop_file">Fichier image (PNG/JPEG, 3,5 Mo max)</label>
-<input id="shop_file" type="file" name="file" accept="image/png,image/jpeg" required>
+<label for="shop_file">Images PNG/JPEG (1 à 12 fichiers, 3,5 Mo max chacun)</label>
+<input id="shop_file" type="file" name="files" accept="image/png,image/jpeg" multiple required>
 </div>
 </div>
 <div style="margin-top:10px">

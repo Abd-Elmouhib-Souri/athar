@@ -44,6 +44,12 @@ function parseNotice(request: NextRequest): AdminNotice | undefined {
       return { kind: "ok", text: "Visibilité de l'article boutique mise à jour." };
     case "shop_order_updated":
       return { kind: "ok", text: "Statut de la commande boutique mis à jour." };
+    case "shop_images_added":
+      return { kind: "ok", text: "Images ajoutées à la galerie du pack." };
+    case "shop_image_updated":
+      return { kind: "ok", text: "Galerie de l'article mise à jour." };
+    case "shop_bundle_updated":
+      return { kind: "ok", text: "Statut du pack sur mesure mis à jour." };
     case "batch_revoked": {
       const raw = request.nextUrl.searchParams.get("deleted") ?? "0";
       const deleted = /^\d+$/.test(raw) ? raw : "0";
