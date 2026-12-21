@@ -1,11 +1,12 @@
 // Plain server-rendered HTML for customer scan, home, and privacy pages:
-// zero client JS, Dark Ambient Glassmorphism theme, and SVG circular stamp ring.
+// zero client JS, "Athar — Éditorial Épuré" light palette (#EFECE6 canvas,
+// #FAFAF9 card, #12161A ink, #E2583E Terre Cuite SVG circular stamp ring).
 
 import {
-  ATHAR_MARK_SVG,
   escapeHtml,
   PUBLIC_THEME_CSS,
   renderAtharWatermark,
+  renderBrandLockup,
   renderShopPromoAside,
 } from "@/lib/public-ui";
 import { renderStampRing, STAMP_UI_CSS } from "@/lib/stamp-ui";
@@ -34,7 +35,7 @@ function logo(cafe: CafeInfo): string {
 
 const SCAN_CSS = `
 body{text-align:center}
-main.scan-main{max-width:420px;margin:0 auto}
+main.scan-main{max-width:430px;margin:0 auto}
 .scan-top{
   display:flex;
   align-items:center;
@@ -45,67 +46,86 @@ main.scan-main{max-width:420px;margin:0 auto}
 .scan-brand{
   display:inline-flex;
   align-items:center;
-  gap:8px;
-  color:#ffffff;
-  font-weight:800;
-  letter-spacing:0.03em;
-  font-size:0.96rem;
+  color:var(--athar-ink);
   text-decoration:none;
 }
 .scan-nav-pill{
   display:inline-flex;
   align-items:center;
-  padding:6px 12px;
+  padding:6px 13px;
   border-radius:999px;
-  font-size:0.78rem;
-  font-weight:700;
+  font-size:0.8rem;
+  font-weight:600;
   text-decoration:none;
-  color:var(--cream);
-  background:rgba(255,255,255,0.06);
-  border:1px solid var(--line);
+  color:var(--athar-ink);
+  background:var(--athar-surface);
+  border:1px solid var(--athar-border);
+  transition:border-color 0.15s ease,background 0.15s ease;
 }
-.scan-nav-pill:hover{background:rgba(255,255,255,0.12)}
+.scan-nav-pill:hover{
+  background:var(--athar-surface-pure);
+  border-color:var(--athar-ink);
+}
 .card+.card{margin-top:16px}
 .links{margin-top:16px}
 .links .small{margin-top:16px}
 .reward{
   margin-top:16px;
-  border-color:rgba(239,91,68,0.52);
-  background:linear-gradient(155deg,rgba(239,91,68,0.18),rgba(255,255,255,0.04));
+  border-color:rgba(198,146,44,0.55);
+  background:#FDFBF7;
 }
 .logo{
   display:block;
   margin:0 auto 10px;
   border-radius:50%;
   object-fit:cover;
-  border:2px solid var(--line);
+  border:2px solid var(--athar-border);
 }
-h1{font-size:1.3rem;margin:0 0 6px;font-weight:800;color:#ffffff}
-.big{font-size:1.8rem;font-weight:800;margin:12px 0 4px;line-height:1.15;color:#ffffff}
-.big .plus{color:#FF7B63}
+h1{
+  font-family:var(--font-serif);
+  font-size:1.45rem;
+  margin:0 0 6px;
+  font-weight:700;
+  color:var(--athar-ink);
+}
+.big{
+  font-family:var(--font-serif);
+  font-size:1.7rem;
+  font-weight:700;
+  margin:10px 0 4px;
+  line-height:1.18;
+  color:var(--athar-ink);
+}
 .badge{
   display:inline-block;
   padding:5px 13px;
   border-radius:999px;
   font-size:0.82rem;
-  font-weight:700;
-  color:var(--cream);
-  background:rgba(255,255,255,0.08);
-  border:1px solid var(--line);
+  font-weight:600;
+  color:var(--athar-ink);
+  background:#F4F1EB;
+  border:1px solid var(--athar-border);
   margin:6px 0 4px;
 }
 .count{font-size:1.15rem}
-.derja{color:var(--muted)}
-.reward .big{font-size:1.28rem;margin-top:4px}
-.prize{font-size:1.85rem;font-weight:800;margin:6px 0 10px;color:#ffffff;line-height:1.15}
+.derja{color:var(--athar-muted)}
+.reward .big{font-size:1.25rem;margin-top:4px}
+.prize{
+  font-family:var(--font-serif);
+  font-size:1.75rem;
+  font-weight:700;
+  margin:6px 0 10px;
+  color:var(--athar-ink);
+  line-height:1.18;
+}
 input[type=tel],input[type=password]{
   margin:16px 0 12px;
-  padding:15px 16px;
-  font-size:1.45rem;
+  padding:14px 16px;
+  font-size:1.4rem;
   letter-spacing:0.08em;
   text-align:center;
-  caret-color:#ef5b44;
-  border-radius:16px;
+  caret-color:var(--athar-terracotta);
+  border-radius:14px;
 }
 label{
   display:flex;
@@ -114,64 +134,86 @@ label{
   text-align:left;
   font-size:0.9rem;
   margin:4px 0 16px;
-  color:var(--cream);
+  color:var(--athar-ink);
 }
-input[type=checkbox]{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:#ef5b44}
+input[type=checkbox]{
+  flex:none;
+  width:22px;
+  height:22px;
+  margin:1px 0 0;
+  accent-color:var(--athar-terracotta);
+}
 button{
   display:block;
   width:100%;
-  padding:15px 18px;
-  font-size:1.08rem;
-  font-weight:800;
-  letter-spacing:0.02em;
-  color:#ffffff;
-  background:linear-gradient(135deg,#f26449 0%,#e04a32 100%);
-  border:0;
-  border-radius:16px;
+  padding:14px 18px;
+  font-size:1.04rem;
+  font-weight:700;
+  letter-spacing:0.01em;
+  color:#FFFFFF;
+  background:var(--athar-terracotta);
+  border:1px solid var(--athar-terracotta);
+  border-radius:13px;
   cursor:pointer;
-  box-shadow:0 8px 24px rgba(239,91,68,0.30);
-  transition:transform 0.15s ease,filter 0.15s ease,box-shadow 0.15s ease;
+  font-family:var(--font-sans);
+  transition:background 0.15s ease,transform 0.15s ease;
 }
-button:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 10px 28px rgba(239,91,68,0.40)}
+button:hover{
+  background:var(--athar-terracotta-hover);
+  border-color:var(--athar-terracotta-hover);
+  transform:translateY(-1px);
+}
 .danger{
-  color:#FF8E7A;
-  background:rgba(239,91,68,0.1);
-  border:1.5px solid rgba(239,91,68,0.65);
-  box-shadow:none;
+  color:var(--athar-err);
+  background:var(--athar-err-bg);
+  border:1.5px solid var(--athar-err-border);
 }
-.danger:hover{background:rgba(239,91,68,0.18);box-shadow:none}
+.danger:hover{
+  color:#FFFFFF;
+  background:var(--athar-err);
+  border-color:var(--athar-err);
+}
 .wallet-wrap{margin:16px 0 0}
 .wallet-btn{
   display:block;
   width:100%;
   padding:13px 16px;
-  font-size:0.96rem;
+  font-size:0.95rem;
   font-weight:700;
   text-decoration:none;
-  color:#ffffff;
-  background:rgba(255,255,255,0.06);
-  border:1px solid var(--line);
-  border-radius:14px;
-  transition:background 0.15s ease,border-color 0.15s ease,transform 0.15s ease;
+  color:var(--athar-ink);
+  background:var(--athar-surface);
+  border:1px solid var(--athar-border-strong);
+  border-radius:13px;
+  transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease;
 }
-.wallet-btn:hover{background:rgba(255,255,255,0.11);border-color:rgba(255,255,255,0.22);transform:translateY(-1px)}
-.err{color:var(--err);font-weight:600}
-.small{font-size:0.8rem;margin:20px 0 0;color:var(--muted)}
-.small a{color:var(--muted)}
+.wallet-btn:hover{
+  color:#FFFFFF;
+  background:var(--athar-ink);
+  border-color:var(--athar-ink);
+}
+.err{color:var(--athar-err);font-weight:600}
+.small{font-size:0.8rem;margin:20px 0 0;color:var(--athar-muted)}
+.small a{color:var(--athar-muted)}
 .legal{text-align:left;line-height:1.58}
-.legal h1{font-size:1.45rem;margin-bottom:4px}
-.legal h2{font-size:1rem;margin:20px 0 6px;color:#FF7B63}
+.legal h1{font-size:1.5rem;margin-bottom:6px}
+.legal h2{
+  font-family:var(--font-serif);
+  font-size:1.05rem;
+  margin:20px 0 6px;
+  color:var(--athar-terracotta);
+}
 .legal p{margin:6px 0}
-.lead{font-size:0.98rem;margin:8px 0 16px;color:var(--cream)}
+.lead{font-size:0.96rem;margin:8px 0 16px;color:var(--athar-muted)}
 .steps{list-style:none;padding:0;margin:18px 0 12px;text-align:left;display:grid;gap:10px}
 .step{
   display:flex;
   align-items:flex-start;
   gap:12px;
   padding:13px 14px;
-  border-radius:16px;
-  background:rgba(8,13,20,0.52);
-  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--athar-surface-pure);
+  border:1px solid var(--athar-border);
 }
 .step-num{
   flex:none;
@@ -180,13 +222,13 @@ button:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 10p
   border-radius:50%;
   display:grid;
   place-items:center;
-  font-weight:800;
+  font-weight:700;
   font-size:0.88rem;
-  color:#ffffff;
-  background:linear-gradient(135deg,#f26449,#e04a32);
+  color:#FFFFFF;
+  background:var(--athar-terracotta);
 }
-.step-title{display:block;font-weight:700;color:#ffffff;margin-bottom:2px}
-.step-desc{display:block;font-size:0.88rem;color:var(--muted)}
+.step-title{display:block;font-weight:700;color:var(--athar-ink);margin-bottom:2px}
+.step-desc{display:block;font-size:0.88rem;color:var(--athar-muted)}
 `;
 
 type LayoutOptions = {
@@ -198,7 +240,7 @@ type LayoutOptions = {
 };
 
 // Shared customer shell. The café name and logo are always dynamic (cafe.nom,
-// cafe.logo_url); the Athar mark is the only fixed branding.
+// cafe.logo_url); the Athar monogram is the only fixed branding.
 function layout(
   cafe: CafeInfo | null,
   body: string,
@@ -222,7 +264,7 @@ function layout(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">${robotsMeta}${descMeta}
-<meta name="theme-color" content="#080d14">
+<meta name="theme-color" content="#EFECE6">
 <title>${title}</title>
 <style>${PUBLIC_THEME_CSS}${STAMP_UI_CSS}${SCAN_CSS}</style>
 </head>
@@ -230,7 +272,7 @@ function layout(
 <div class="page-shell">
 <main class="scan-main">
 <header class="scan-top">
-<a class="scan-brand" href="/boutique">${ATHAR_MARK_SVG}<span>Athar</span></a>
+<a class="scan-brand" href="/boutique" aria-label="Athar — Boutique">${renderBrandLockup("dark")}</a>
 <a class="scan-nav-pill" href="/mes-cartes">Mes cartes</a>
 </header>
 <div class="${escapeHtml(cardClass)}">
@@ -395,7 +437,7 @@ export function deletedView(cafe: CafeInfo): string {
 
 /**
  * Public showcase page (GET /): concise overview of Athar with zero client JS,
- * matching the customer scan & privacy visual identity.
+ * matching the editorial brand visual identity.
  */
 export function homeView(): string {
   return layout(
@@ -448,7 +490,7 @@ export function privacyView(): string {
   );
 }
 
-/** PIN form again, after a wrong PIN (coral-tinted reward card). */
+/** PIN form again, after a wrong PIN (gold-bordered reward card). */
 export function pinView(
   cafe: CafeInfo,
   token: string,
