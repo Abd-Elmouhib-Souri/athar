@@ -1,10 +1,11 @@
 // Server-rendered mobile-first HTML for the multi-café customer wallet
-// (/mes-cartes): zero client JS, Dark Ambient Glassmorphism + 3D tactile stamp dots.
+// (/mes-cartes): zero client JS, "Athar — Éditorial Épuré" light palette
+// (#EFECE6 canvas, #FAFAF9 cards, #E2583E Terre Cuite 3D stamp dots).
 
 import {
   escapeHtml,
   PUBLIC_THEME_CSS,
-  renderAtharWatermark,
+  renderPublicFooter,
   renderPublicNav,
   renderShopPromoAside,
 } from "@/lib/public-ui";
@@ -41,50 +42,87 @@ function formatScanDate(iso: string | null): string {
 }
 
 const WALLET_CSS = `
-main.wallet-main{max-width:500px;margin:0 auto}
-.wallet-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px}
-.wallet-head h1{font-size:1.45rem;margin:0;color:#ffffff}
+main.wallet-main{max-width:520px;margin:0 auto}
+.wallet-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin:0 0 6px;
+}
+.wallet-head h1{
+  font-family:var(--font-serif);
+  font-size:1.6rem;
+  margin:0;
+  color:var(--athar-ink);
+}
 .phone-pill{
   font-size:0.8rem;
   font-weight:700;
-  color:var(--cream);
-  padding:5px 11px;
+  color:var(--athar-ink);
+  padding:5px 12px;
   border-radius:999px;
-  border:1px solid var(--line);
-  background:rgba(255,255,255,0.05);
+  border:1px solid var(--athar-border);
+  background:var(--athar-surface);
 }
-.lead{margin:0 0 18px;color:var(--muted);font-size:0.93rem}
+.lead{margin:0 0 20px;color:var(--athar-muted);font-size:0.94rem}
 .list{display:grid;gap:16px}
 .card.ready{
-  border-color:rgba(52,211,153,0.48);
-  background:linear-gradient(155deg,rgba(16,185,129,0.12),rgba(255,255,255,0.04));
+  border-color:var(--athar-ok-border);
+  background:var(--athar-surface);
 }
-.cafe-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+.cafe-row{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:10px;
+}
 .cafe-head{display:flex;align-items:center;gap:10px;min-width:0}
-.cafe-head img{flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--line)}
-.cafe-name{font-size:1.12rem;font-weight:800;margin:0;color:#ffffff;word-break:break-word}
-.cafe-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;flex:none}
+.cafe-head img{
+  flex:none;
+  border-radius:50%;
+  object-fit:cover;
+  border:1px solid var(--athar-border);
+}
+.cafe-name{
+  font-family:var(--font-serif);
+  font-size:1.18rem;
+  font-weight:700;
+  margin:0;
+  color:var(--athar-ink);
+  word-break:break-word;
+}
+.cafe-badges{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:6px;
+  flex:none;
+}
 .badge-ready{
   flex:none;
   display:inline-block;
   padding:4px 10px;
   border-radius:999px;
-  font-size:0.75rem;
-  font-weight:800;
-  color:#081611;
-  background:#34D399;
+  font-size:0.74rem;
+  font-weight:700;
+  color:#FFFFFF;
+  background:var(--athar-ok);
 }
-.reward-label{margin:0 0 4px;font-size:0.93rem;color:var(--cream)}
-.reward-label span{color:var(--muted)}
+.reward-label{margin:0 0 4px;font-size:0.93rem;color:var(--athar-ink)}
+.reward-label span{color:var(--athar-muted)}
 .prog-caption{
   display:flex;
   align-items:baseline;
   justify-content:space-between;
   gap:8px;
-  margin-top:8px;
+  margin-top:9px;
   font-size:0.84rem;
 }
-.prog-count{font-weight:800;color:#ffffff}
+.prog-count{font-weight:800;color:var(--athar-ink)}
 .meta{
   display:flex;
   flex-wrap:wrap;
@@ -92,30 +130,35 @@ main.wallet-main{max-width:500px;margin:0 auto}
   gap:8px;
   margin-top:13px;
   padding-top:11px;
-  border-top:1px solid var(--line-soft);
-  font-size:0.81rem;
-  color:var(--muted);
+  border-top:1px solid var(--athar-border);
+  font-size:0.82rem;
+  color:var(--athar-muted);
 }
-.meta strong{color:var(--cream)}
+.meta strong{color:var(--athar-ink)}
 .card-foot{margin:10px 0 0;font-size:0.78rem;text-align:right}
-.card-foot a{color:var(--muted)}
+.card-foot a{color:var(--athar-muted)}
 .note-box{
   margin-top:20px;
-  padding:15px 16px;
-  border-radius:18px;
-  border:1px solid var(--line);
-  background:rgba(8,13,20,0.45);
+  padding:15px 17px;
+  border-radius:16px;
+  border:1px solid var(--athar-border);
+  background:var(--athar-surface);
   font-size:0.84rem;
-  color:var(--muted);
+  color:var(--athar-muted);
 }
 .note-box p{margin:0 0 8px}
 .note-box p:last-child{margin-bottom:0}
-.empty{text-align:center;padding:30px 22px}
-.empty h1{margin:0 0 10px;font-size:1.4rem;color:#ffffff}
-.empty p{margin:8px 0;color:var(--muted);font-size:0.94rem}
-.derja{color:var(--muted);font-size:0.88rem}
-.small{font-size:0.8rem;margin:18px 0 0;color:var(--muted);text-align:center}
-.small a{color:var(--muted)}
+.empty{text-align:center;padding:32px 22px}
+.empty h1{
+  margin:0 0 10px;
+  font-family:var(--font-serif);
+  font-size:1.55rem;
+  color:var(--athar-ink);
+}
+.empty p{margin:8px 0;color:var(--athar-muted);font-size:0.95rem}
+.derja{color:var(--athar-muted);font-size:0.88rem}
+.small{font-size:0.82rem;margin:18px 0 0;color:var(--athar-muted);text-align:center}
+.small a{color:var(--athar-muted)}
 `;
 
 function layout(title: string, body: string): string {
@@ -125,7 +168,7 @@ function layout(title: string, body: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#080d14">
+<meta name="theme-color" content="#EFECE6">
 <title>${escapeHtml(title)}</title>
 <style>${PUBLIC_THEME_CSS}${STAMP_UI_CSS}${WALLET_CSS}</style>
 </head>
@@ -134,9 +177,9 @@ ${renderPublicNav({ active: "cards" })}
 <div class="page-shell">
 <main class="wallet-main">
 ${body}
-${renderAtharWatermark()}
 </main>
 </div>
+${renderPublicFooter()}
 </body>
 </html>`;
 }

@@ -1,6 +1,8 @@
-// Shared Dark Ambient & Glassmorphism design tokens, sticky public navigation,
-// back pill, editorial shop bridge, and Athar brand mark (pure HTML/CSS/SVG,
-// zero client JavaScript).
+// Shared "Athar — Éditorial Épuré" design tokens, calligraphic inline SVG
+// logotype, minimalist sticky navigation, Noir Encre footer, back pill, and
+// loyalty-to-shop bridge (100% CSS + inline SVG, zero client JavaScript).
+
+import { buildCustomBundleDmWhatsAppUrl, buildShopInstagramUrl } from "./shop";
 
 export type PublicNavTab = "boutique" | "custom" | "cards";
 
@@ -14,169 +16,179 @@ export function escapeHtml(value: string | number): string {
     .replace(/'/g, "&#39;");
 }
 
-// Stylized Athar "a" mark: cream ring and stem with coral core (inline SVG).
-export const ATHAR_MARK_SVG = `<svg class="athar-mark" viewBox="0 0 88 104" width="24" height="28" aria-hidden="true"><circle cx="44" cy="56" r="25" fill="none" stroke="#EFE8DA" stroke-width="13"/><rect x="62" y="22" width="13" height="64" rx="6.5" fill="#EFE8DA"/><circle cx="44" cy="56" r="11" fill="#EF5B44"/></svg>`;
+// Calligraphic lowercase "a" monogram in Noir Encre (#12161A) crossed by a fine
+// Or Sable (#C6922C) golden curve (inline SVG, zero external requests).
+export const ATHAR_MARK_SVG = `<svg class="athar-monogram" viewBox="0 0 44 44" width="30" height="30" aria-hidden="true"><path d="M13 15.5c2.2-3.4 6.1-5.2 10.6-5.2 6.4 0 10.2 3.4 10.2 9.4v12.8c0 2.1.7 3 2 3.2v1.6c-1.1.3-2.3.5-3.4.5-2.6 0-4.3-1.4-4.7-4.1-2.3 2.7-5.6 4.2-9.4 4.2-4.8 0-8.4-3-8.4-7.6 0-5.4 4.5-8.4 12.1-9.3l5.7-.7v-1.2c0-3.7-2.2-5.8-5.9-5.8-3.2 0-5.4 1.3-6.4 3.7l-2.4-1.5zm14.7 7.6-4.9.6c-4.7.6-6.9 2.3-6.9 5.5 0 2.7 2 4.5 4.8 4.5 3.8 0 7-2.8 7-6.8v-3.8z" fill="#12161A"/><path d="M5.5 31.5C13.8 25.2 25.4 18.6 39 14.2" fill="none" stroke="#C6922C" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
-// Subtle oversized watermark mark for customer footers.
-const ATHAR_WATERMARK_SVG = `<svg class="wm-glyph" viewBox="0 0 88 104" width="38" height="44" aria-hidden="true"><circle cx="44" cy="56" r="25" fill="none" stroke="currentColor" stroke-width="11"/><rect x="62" y="22" width="11" height="64" rx="5.5" fill="currentColor"/><circle cx="44" cy="56" r="10" fill="#EF5B44"/></svg>`;
+// Light variant of the monogram for the Noir Encre (#12161A) footer.
+const ATHAR_MARK_LIGHT_SVG = `<svg class="athar-monogram" viewBox="0 0 44 44" width="28" height="28" aria-hidden="true"><path d="M13 15.5c2.2-3.4 6.1-5.2 10.6-5.2 6.4 0 10.2 3.4 10.2 9.4v12.8c0 2.1.7 3 2 3.2v1.6c-1.1.3-2.3.5-3.4.5-2.6 0-4.3-1.4-4.7-4.1-2.3 2.7-5.6 4.2-9.4 4.2-4.8 0-8.4-3-8.4-7.6 0-5.4 4.5-8.4 12.1-9.3l5.7-.7v-1.2c0-3.7-2.2-5.8-5.9-5.8-3.2 0-5.4 1.3-6.4 3.7l-2.4-1.5zm14.7 7.6-4.9.6c-4.7.6-6.9 2.3-6.9 5.5 0 2.7 2 4.5 4.8 4.5 3.8 0 7-2.8 7-6.8v-3.8z" fill="#FAFAF9"/><path d="M5.5 31.5C13.8 25.2 25.4 18.6 39 14.2" fill="none" stroke="#C6922C" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
-// Inline 16x16 navigation icons (zero external requests).
-const ICON_SHOP = `<svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>`;
+// Subtle monogram watermark for customer loyalty footers.
+const ATHAR_WATERMARK_SVG = `<svg class="wm-glyph" viewBox="0 0 44 44" width="34" height="34" aria-hidden="true"><path d="M13 15.5c2.2-3.4 6.1-5.2 10.6-5.2 6.4 0 10.2 3.4 10.2 9.4v12.8c0 2.1.7 3 2 3.2v1.6c-1.1.3-2.3.5-3.4.5-2.6 0-4.3-1.4-4.7-4.1-2.3 2.7-5.6 4.2-9.4 4.2-4.8 0-8.4-3-8.4-7.6 0-5.4 4.5-8.4 12.1-9.3l5.7-.7v-1.2c0-3.7-2.2-5.8-5.9-5.8-3.2 0-5.4 1.3-6.4 3.7l-2.4-1.5zm14.7 7.6-4.9.6c-4.7.6-6.9 2.3-6.9 5.5 0 2.7 2 4.5 4.8 4.5 3.8 0 7-2.8 7-6.8v-3.8z" fill="currentColor"/><path d="M5.5 31.5C13.8 25.2 25.4 18.6 39 14.2" fill="none" stroke="#C6922C" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
-const ICON_BUNDLE = `<svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+const ICON_ARROW_LEFT = `<svg class="back-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>`;
 
-const ICON_CARDS = `<svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><circle cx="8.5" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="12" r="2.2"/></svg>`;
-
-const ICON_ARROW_LEFT = `<svg class="back-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>`;
+/** Renders the inline SVG monogram + calligraphic serif wordmark "a Athar". */
+export function renderBrandLockup(variant: "dark" | "light" = "dark"): string {
+  const mark = variant === "light" ? ATHAR_MARK_LIGHT_SVG : ATHAR_MARK_SVG;
+  return `<span class="brand-lockup">${mark}<span class="brand-wordmark">Athar</span></span>`;
+}
 
 /**
- * Shared Dark Ambient & Glassmorphism stylesheet for all public pages
+ * Official "Athar — Éditorial Épuré" stylesheet shared across all public pages
  * (/boutique, /boutique/[productId], /boutique/pack-sur-mesure, /mes-cartes,
  * /s/[token], /, /confidentialite).
  */
 export const PUBLIC_THEME_CSS = `
 :root{
-  --bg-top:#080d14;
-  --bg-bottom:#0d1520;
-  --cream:#F3EDE2;
-  --text:#EDE8DF;
-  --muted:#95A2B3;
-  --coral:#EF5B44;
-  --coral-hi:#F26449;
-  --coral-lo:#E04A32;
-  --glass:rgba(255,255,255,0.045);
-  --glass-solid:rgba(17,25,38,0.92);
-  --line:rgba(255,255,255,0.11);
-  --line-soft:rgba(255,255,255,0.08);
-  --ok:#34D399;
-  --err:#FF8E7A;
-  --wa:#34D399;
-  --ig:#FF7AA8;
-  color-scheme:dark;
+  --athar-canvas:#EFECE6;
+  --athar-surface:#FAFAF9;
+  --athar-surface-pure:#FFFFFF;
+  --athar-border:#E5E0D8;
+  --athar-border-strong:#D6CFC5;
+  --athar-ink:#12161A;
+  --athar-muted:#5C6268;
+  --athar-gold:#C6922C;
+  --athar-terracotta:#E2583E;
+  --athar-terracotta-hover:#C9472F;
+  --athar-ok:#157A4E;
+  --athar-ok-bg:#ECF8F2;
+  --athar-ok-border:#B7E4CE;
+  --athar-err:#B42318;
+  --athar-err-bg:#FEF3F2;
+  --athar-err-border:#FECDCA;
+  --athar-wa:#128C7E;
+  --athar-wa-bg:#EEF9F5;
+  --athar-wa-border:#B7E4D4;
+  --athar-ig:#B91C66;
+  --athar-ig-bg:#FDF2F8;
+  --athar-ig-border:#FBCFE8;
+  --font-serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+  --font-sans:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --shadow-soft:0 6px 20px rgba(18,22,26,0.05);
+  color-scheme:light;
 }
 *{box-sizing:border-box}
-html{background:#080d14}
+html{background:var(--athar-canvas)}
 body{
   margin:0;
   min-height:100vh;
-  color:var(--text);
-  line-height:1.5;
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif;
-  background-color:#080d14;
-  background-image:
-    radial-gradient(60% 45% at 15% 5%,rgba(239,91,68,0.22),transparent 70%),
-    radial-gradient(55% 45% at 88% 88%,rgba(22,108,134,0.24),transparent 70%),
-    linear-gradient(180deg,#080d14 0%,#0d1520 100%);
-  background-attachment:fixed;
-  background-repeat:no-repeat;
+  display:flex;
+  flex-direction:column;
+  background:var(--athar-canvas);
+  color:var(--athar-ink);
+  font-family:var(--font-sans);
+  line-height:1.52;
+  -webkit-font-smoothing:antialiased;
 }
-a{color:var(--cream)}
-a:focus-visible,button:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
-.page-shell{padding:22px 16px 52px}
+a{color:var(--athar-ink)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--athar-gold);
+  outline-offset:2px;
+}
+.page-shell{
+  flex:1;
+  padding:28px 18px 56px;
+}
 .card{
   position:relative;
-  padding:22px 20px;
-  border-radius:22px;
-  border:1px solid var(--line);
-  background:var(--glass-solid);
-  box-shadow:0 18px 42px rgba(0,0,0,0.35);
+  padding:24px 22px;
+  border-radius:16px;
+  border:1px solid var(--athar-border);
+  background:var(--athar-surface);
+  box-shadow:var(--shadow-soft);
 }
-@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
-  .card{
-    background:var(--glass);
-    -webkit-backdrop-filter:blur(14px);
-    backdrop-filter:blur(14px);
-  }
+.brand-lockup{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+}
+.athar-monogram{flex:none;display:block}
+.brand-wordmark{
+  font-family:var(--font-serif);
+  font-style:italic;
+  font-weight:600;
+  font-size:1.38rem;
+  letter-spacing:0.01em;
+  line-height:1;
 }
 .pub-nav{
   position:sticky;
   top:0;
   z-index:30;
-  background:rgba(8,13,20,0.88);
-  border-bottom:1px solid var(--line-soft);
-}
-@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
-  .pub-nav{
-    background:rgba(8,13,20,0.78);
-    -webkit-backdrop-filter:blur(16px);
-    backdrop-filter:blur(16px);
-  }
+  background:var(--athar-surface);
+  border-bottom:1px solid var(--athar-border);
 }
 .pub-nav-inner{
-  max-width:940px;
+  max-width:1080px;
   margin:0 auto;
-  padding:11px 16px;
+  padding:13px 20px;
   display:flex;
   align-items:center;
   justify-content:space-between;
-  gap:12px;
+  gap:16px;
   flex-wrap:wrap;
 }
 .pub-brand{
   display:inline-flex;
   align-items:center;
-  gap:9px;
-  font-weight:800;
-  font-size:1rem;
-  letter-spacing:0.03em;
   text-decoration:none;
-  color:#ffffff;
+  color:var(--athar-ink);
 }
 .pub-links{
   display:flex;
   align-items:center;
-  gap:6px;
+  gap:24px;
   flex-wrap:wrap;
 }
 .pub-link{
   display:inline-flex;
   align-items:center;
-  gap:6px;
-  padding:7px 13px;
-  border-radius:999px;
-  font-size:0.84rem;
-  font-weight:700;
+  padding:5px 2px 6px;
+  font-size:0.92rem;
+  font-weight:500;
   text-decoration:none;
-  color:var(--muted);
-  background:rgba(255,255,255,0.035);
-  border:1px solid transparent;
-  transition:background 0.16s ease,border-color 0.16s ease,color 0.16s ease;
+  color:var(--athar-muted);
+  border-bottom:2px solid transparent;
+  transition:color 0.15s ease,border-color 0.15s ease;
 }
-.pub-link:hover{
-  color:#ffffff;
-  background:rgba(255,255,255,0.08);
-  border-color:rgba(255,255,255,0.12);
-}
+.pub-link:hover{color:var(--athar-ink)}
 .pub-link.active{
-  color:#ffffff;
-  background:rgba(239,91,68,0.18);
-  border-color:rgba(239,91,68,0.45);
+  color:var(--athar-ink);
+  font-weight:700;
+  border-bottom:2px solid var(--athar-gold);
 }
-.nav-ico{flex:none;opacity:0.92}
 @media (max-width:640px){
-  .pub-nav-inner{justify-content:center;padding:10px 12px;gap:8px}
-  .pub-links{justify-content:center;width:100%}
-  .pub-link{padding:7px 11px;font-size:0.8rem;gap:5px}
+  .pub-nav-inner{
+    padding:11px 14px;
+    gap:10px;
+    justify-content:center;
+  }
+  .pub-links{
+    width:100%;
+    justify-content:center;
+    gap:18px;
+  }
+  .pub-link{font-size:0.86rem;padding:4px 2px 5px}
 }
 .back-pill{
   display:inline-flex;
   align-items:center;
   gap:7px;
-  margin:0 0 16px;
-  padding:7px 14px;
+  margin:0 0 18px;
+  padding:8px 15px;
   border-radius:999px;
-  font-size:0.84rem;
-  font-weight:700;
+  font-size:0.86rem;
+  font-weight:600;
   text-decoration:none;
-  color:var(--cream);
-  background:rgba(255,255,255,0.05);
-  border:1px solid rgba(255,255,255,0.12);
-  transition:background 0.15s ease,border-color 0.15s ease,transform 0.15s ease;
+  color:var(--athar-ink);
+  background:var(--athar-surface);
+  border:1px solid var(--athar-border);
+  transition:background 0.15s ease,border-color 0.15s ease;
 }
 .back-pill:hover{
-  background:rgba(255,255,255,0.1);
-  border-color:rgba(255,255,255,0.22);
-  transform:translateY(-1px);
+  background:var(--athar-surface-pure);
+  border-color:var(--athar-border-strong);
 }
 .back-ico{flex:none}
 .btn{
@@ -185,142 +197,261 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--cream);outline-offs
   justify-content:center;
   gap:8px;
   text-align:center;
-  padding:12px 17px;
+  padding:12px 18px;
   font-size:0.95rem;
-  font-weight:800;
-  border-radius:14px;
+  font-weight:700;
+  border-radius:12px;
   text-decoration:none;
   cursor:pointer;
-  border:0;
-  transition:transform 0.15s ease,filter 0.15s ease,box-shadow 0.15s ease,background 0.15s ease,border-color 0.15s ease;
+  border:1px solid transparent;
+  font-family:var(--font-sans);
+  transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease,transform 0.15s ease;
 }
 .btn.primary{
-  color:#ffffff;
-  background:linear-gradient(135deg,#f26449 0%,#e04a32 100%);
-  box-shadow:0 8px 24px rgba(239,91,68,0.30);
+  color:#FFFFFF;
+  background:var(--athar-terracotta);
+  border-color:var(--athar-terracotta);
 }
 .btn.primary:hover{
+  background:var(--athar-terracotta-hover);
+  border-color:var(--athar-terracotta-hover);
   transform:translateY(-1px);
-  filter:brightness(1.06);
-  box-shadow:0 10px 28px rgba(239,91,68,0.40);
 }
 .btn.secondary{
-  color:var(--cream);
-  background:rgba(255,255,255,0.06);
-  border:1px solid var(--line);
+  color:var(--athar-ink);
+  background:var(--athar-surface-pure);
+  border-color:var(--athar-border-strong);
 }
 .btn.secondary:hover{
-  background:rgba(255,255,255,0.11);
-  border-color:rgba(255,255,255,0.22);
-  transform:translateY(-1px);
+  color:#FFFFFF;
+  background:var(--athar-ink);
+  border-color:var(--athar-ink);
 }
 .btn.wa{
-  color:#34d399;
-  background:rgba(16,185,129,0.14);
-  border:1px solid rgba(16,185,129,0.42);
+  color:var(--athar-wa);
+  background:var(--athar-wa-bg);
+  border-color:var(--athar-wa-border);
 }
 .btn.wa:hover{
-  background:rgba(16,185,129,0.22);
-  border-color:rgba(52,211,153,0.65);
-  transform:translateY(-1px);
+  background:#DFF3EC;
+  border-color:var(--athar-wa);
 }
 .btn.ig{
-  color:#FF7AA8;
-  background:rgba(225,48,108,0.14);
-  border:1px solid rgba(225,48,108,0.42);
+  color:var(--athar-ig);
+  background:var(--athar-ig-bg);
+  border-color:var(--athar-ig-border);
 }
 .btn.ig:hover{
-  background:rgba(225,48,108,0.22);
-  transform:translateY(-1px);
+  background:#FCE7F3;
+  border-color:var(--athar-ig);
 }
 .btn.full{display:flex;width:100%}
 input,select,textarea{
   display:block;
   width:100%;
-  padding:12px 13px;
-  font-size:0.98rem;
-  color:var(--cream);
-  background:rgba(8,13,20,0.65);
-  border:1px solid rgba(255,255,255,0.12);
-  border-radius:13px;
+  padding:11px 13px;
+  font-size:0.96rem;
+  color:var(--athar-ink);
+  background:var(--athar-surface-pure);
+  border:1px solid var(--athar-border);
+  border-radius:11px;
   outline:none;
-  font-family:inherit;
+  font-family:var(--font-sans);
   transition:border-color 0.15s ease,box-shadow 0.15s ease;
 }
-input::placeholder,textarea::placeholder{color:#667587}
+input::placeholder,textarea::placeholder{color:#8C9298}
 input:focus,select:focus,textarea:focus{
-  border-color:#ef5b44;
-  box-shadow:0 0 0 3px rgba(239,91,68,0.22);
+  border-color:var(--athar-gold);
+  box-shadow:0 0 0 3px rgba(198,146,44,0.18);
 }
 .shop-promo{
-  margin:16px 0 0;
-  padding:15px 16px;
-  border-radius:18px;
-  border:1px solid rgba(239,91,68,0.32);
-  background:linear-gradient(135deg,rgba(239,91,68,0.11),rgba(255,255,255,0.03));
+  margin:18px 0 0;
+  padding:16px 18px;
+  border-radius:16px;
+  border:1px solid var(--athar-border);
+  background:var(--athar-surface);
+  box-shadow:var(--shadow-soft);
   text-align:left;
 }
-.shop-promo strong{display:block;font-size:0.94rem;color:#ffffff;margin-bottom:3px}
-.shop-promo p{margin:0 0 11px;font-size:0.84rem;color:var(--muted)}
+.shop-promo strong{
+  display:block;
+  font-family:var(--font-serif);
+  font-size:1.02rem;
+  color:var(--athar-ink);
+  margin-bottom:3px;
+}
+.shop-promo p{margin:0 0 12px;font-size:0.86rem;color:var(--athar-muted)}
 .shop-promo-links{display:flex;flex-wrap:wrap;gap:8px}
 .shop-promo-btn{
   display:inline-flex;
   align-items:center;
   padding:8px 14px;
-  border-radius:11px;
-  font-size:0.83rem;
+  border-radius:10px;
+  font-size:0.84rem;
   font-weight:700;
   text-decoration:none;
-  color:#ffffff;
-  background:linear-gradient(135deg,#f26449 0%,#e04a32 100%);
-  box-shadow:0 6px 16px rgba(239,91,68,0.26);
-  transition:transform 0.15s ease,filter 0.15s ease;
+  color:#FFFFFF;
+  background:var(--athar-terracotta);
+  transition:background 0.15s ease;
 }
-.shop-promo-btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.shop-promo-btn:hover{background:var(--athar-terracotta-hover)}
 .shop-promo-btn.alt{
-  color:var(--cream);
-  background:rgba(255,255,255,0.07);
-  border:1px solid var(--line);
-  box-shadow:none;
+  color:var(--athar-ink);
+  background:var(--athar-surface-pure);
+  border:1px solid var(--athar-border-strong);
 }
-.shop-promo-btn.alt:hover{background:rgba(255,255,255,0.12)}
+.shop-promo-btn.alt:hover{
+  color:#FFFFFF;
+  background:var(--athar-ink);
+  border-color:var(--athar-ink);
+}
 .athar-wm{
   margin:28px 0 0;
   display:flex;
   flex-direction:column;
   align-items:center;
   gap:4px;
-  color:rgba(255,255,255,0.34);
+  color:var(--athar-muted);
   font-size:0.78rem;
   letter-spacing:0.03em;
 }
-.athar-wm .wm-glyph{opacity:0.28}
-.muted{color:var(--muted);font-size:0.88rem}
+.athar-wm .wm-glyph{opacity:0.45}
+.pub-footer{
+  margin-top:auto;
+  background:var(--athar-ink);
+  color:#E5E7EB;
+  border-top:2px solid var(--athar-gold);
+}
+.pub-footer-inner{
+  max-width:1080px;
+  margin:0 auto;
+  padding:34px 20px 28px;
+  display:grid;
+  grid-template-columns:1.3fr 1fr 1.2fr 1fr;
+  gap:24px;
+}
+@media (max-width:860px){
+  .pub-footer-inner{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:520px){
+  .pub-footer-inner{grid-template-columns:1fr;gap:20px;padding:28px 16px 24px}
+}
+.foot-brand-link{
+  display:inline-flex;
+  align-items:center;
+  color:#FAFAF9;
+  text-decoration:none;
+  margin-bottom:8px;
+}
+.foot-slogan{
+  margin:0;
+  font-size:0.86rem;
+  color:#B8C0C8;
+  line-height:1.5;
+}
+.foot-col h2{
+  margin:0 0 10px;
+  font-size:0.76rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:0.08em;
+  color:var(--athar-gold);
+}
+.foot-list{
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:grid;
+  gap:7px;
+  font-size:0.86rem;
+  color:#D1D5DB;
+}
+.foot-list a{
+  color:#E5E7EB;
+  text-decoration:none;
+}
+.foot-list a:hover{
+  color:#FFFFFF;
+  text-decoration:underline;
+}
+.muted{color:var(--athar-muted);font-size:0.88rem}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 `;
 
 /**
- * Sticky glassmorphism navigation shared across /boutique, /boutique/[productId],
- * /boutique/pack-sur-mesure, and /mes-cartes.
+ * Minimalist Blanc Coton sticky navigation shared across /boutique,
+ * /boutique/[productId], /boutique/pack-sur-mesure, and /mes-cartes.
  */
 export function renderPublicNav(opts: { active: PublicNavTab }): string {
-  const item = (tab: PublicNavTab, href: string, icon: string, label: string) => {
+  const item = (tab: PublicNavTab, href: string, label: string) => {
     const isActive = opts.active === tab;
     const cls = isActive ? "pub-link active" : "pub-link";
     const aria = isActive ? ' aria-current="page"' : "";
-    return `<a class="${cls}" href="${href}"${aria}>${icon}<span>${escapeHtml(label)}</span></a>`;
+    return `<a class="${cls}" href="${href}"${aria}>${escapeHtml(label)}</a>`;
   };
 
   return `<header class="pub-nav">
 <div class="pub-nav-inner">
-<a class="pub-brand" href="/boutique">${ATHAR_MARK_SVG}<span>Athar</span></a>
+<a class="pub-brand" href="/boutique" aria-label="Athar — Boutique">${renderBrandLockup("dark")}</a>
 <nav class="pub-links" aria-label="Navigation principale">
-${item("boutique", "/boutique", ICON_SHOP, "Boutique")}
-${item("custom", "/boutique/pack-sur-mesure", ICON_BUNDLE, "Pack sur mesure")}
-${item("cards", "/mes-cartes", ICON_CARDS, "Mes cartes")}
+${item("boutique", "/boutique", "Boutique")}
+${item("custom", "/boutique/pack-sur-mesure", "Pack sur mesure")}
+${item("cards", "/mes-cartes", "Mes cartes")}
 </nav>
 </div>
 </header>`;
+}
+
+/**
+ * Noir Encre 4-column editorial footer topped with an Or Sable 2px accent rule.
+ * Contact links are included only when configured via environment variables.
+ */
+export function renderPublicFooter(): string {
+  const waUrl = buildCustomBundleDmWhatsAppUrl();
+  const igUrl = buildShopInstagramUrl();
+  const contactItems = [
+    waUrl
+      ? `<li><a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">WhatsApp</a></li>`
+      : "",
+    igUrl
+      ? `<li><a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer">Instagram</a></li>`
+      : "",
+    `<li>Livraison partout en Tunisie</li>`,
+    `<li><a href="/confidentialite">Confidentialité</a></li>`,
+  ]
+    .filter(Boolean)
+    .join("");
+
+  return `<footer class="pub-footer">
+<div class="pub-footer-inner">
+<div class="foot-col">
+<a class="foot-brand-link" href="/boutique" aria-label="Athar">${renderBrandLockup("light")}</a>
+<p class="foot-slogan">Emporter l'art chez soi, trait par trait</p>
+</div>
+<div class="foot-col">
+<h2>Navigation</h2>
+<ul class="foot-list">
+<li><a href="/boutique">Boutique</a></li>
+<li><a href="/boutique/pack-sur-mesure">Pack sur mesure</a></li>
+<li><a href="/mes-cartes">Mes cartes</a></li>
+</ul>
+</div>
+<div class="foot-col">
+<h2>Service Client</h2>
+<ul class="foot-list">
+<li>Paiement à la livraison (COD)</li>
+<li>Livraison 8 DT · Gratuite dès 2 packs</li>
+<li>-10 % dès 3 packs</li>
+</ul>
+</div>
+<div class="foot-col">
+<h2>Contact</h2>
+<ul class="foot-list">
+${contactItems}
+</ul>
+</div>
+</div>
+</footer>`;
 }
 
 /** Discreet pill back button with inline arrow SVG. */
@@ -340,7 +471,7 @@ export function renderShopPromoAside(): string {
 </aside>`;
 }
 
-/** Discreet footer watermark ("a" glyph + "propulsé par Athar"). */
+/** Discreet footer watermark ("a" monogram + "propulsé par Athar"). */
 export function renderAtharWatermark(): string {
   return `<footer class="athar-wm" aria-label="Propulsé par Athar">${ATHAR_WATERMARK_SVG}<span>propulsé par Athar</span></footer>`;
 }
