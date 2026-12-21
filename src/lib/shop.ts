@@ -70,6 +70,14 @@ export const MAX_PACK_IMAGES = 12;
 export const MIN_BUNDLE_ITEMS = 2;
 export const MAX_BUNDLE_ITEMS = 12;
 export const MAX_BUNDLE_ITEM_QTY = 5;
+export const MAX_PROMO_LABEL_LENGTH = 40;
+export const DEFAULT_SHIPPING_MILLIMES = 8000;
+export const FREE_SHIPPING_THRESHOLD_MILLIMES = 42000;
+
+/** Formats COD shipping fee for display: 0 -> "GRATUITE", 8000 -> "8 DT". */
+export function formatShippingLabel(shippingMillimes: number): string {
+  return shippingMillimes <= 0 ? "GRATUITE" : formatMillimes(shippingMillimes);
+}
 
 const MAX_PRICE_MILLIMES = 10_000_000; // 10 000 DT
 

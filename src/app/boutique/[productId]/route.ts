@@ -19,6 +19,7 @@ import {
   shopMessageView,
   shopProductView,
   type CodOrderFormValues,
+  type ConfirmedOrderSummary,
   type ShopProduct,
   type ShopProductImage,
 } from "../views";
@@ -28,6 +29,10 @@ const REF_RE = /^ATH-[A-Z0-9]{6}$/;
 
 type GalleryResult =
   | { status: "ok"; product: ShopProduct; images: ShopProductImage[] }
+  | { status: "not_found" };
+
+type OrderSummaryResult =
+  | { status: "ok"; summary: ConfirmedOrderSummary }
   | { status: "not_found" };
 
 type CreateShopOrderResult =
@@ -79,6 +84,18 @@ export async function GET(
     const rawRef = request.nextUrl.searchParams.get("ref")?.trim() ?? "";
     const confirmedRef = ordered && REF_RE.test(rawRef) ? rawRef : undefined;
 
+    let confirmedSummary: ConfirmedOrderSummary | undefined;
+    if (confirmedRef) {
+      const { data: sumData } = await getSupabaseAdmin().rpc("get_shop_order_summary", {
+        p_reference: confirmedRef,
+        p_product_id: productId,
+      });
+      const sumRes = sumData as OrderSummaryResult | null;
+      if (sumRes?.status === "ok") {
+        confirmedSummary = sumRes.summary;
+      }
+    }
+
     const rawImg = request.nextUrl.searchParams.get("img")?.trim() ?? "";
     const activeImageId = rawImg && UUID_RE.test(rawImg) ? rawImg : undefined;
 
@@ -90,6 +107,7 @@ export async function GET(
         activeImageId,
         csrfToken,
         confirmedRef,
+        confirmedSummary,
       }),
       200,
     );

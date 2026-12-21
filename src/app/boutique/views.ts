@@ -6,7 +6,10 @@ import {
   buildShopDmWhatsAppUrl,
   buildShopInstagramUrl,
   BUNDLE_FORMATS,
+  DEFAULT_SHIPPING_MILLIMES,
   formatMillimes,
+  formatShippingLabel,
+  FREE_SHIPPING_THRESHOLD_MILLIMES,
   MAX_BUNDLE_ITEM_QTY,
   MAX_BUNDLE_ITEMS,
   MIN_BUNDLE_ITEMS,
@@ -32,11 +35,21 @@ export type ShopProduct = {
   category: string;
   format: string;
   price_millimes: number;
+  compare_at_price_millimes?: number | null;
+  promo_label?: string;
   storage_path?: string;
   mime_type?: string;
   active?: boolean;
   image_count?: number;
   created_at: string;
+};
+
+export type ConfirmedOrderSummary = {
+  reference: string;
+  subtotal_millimes: number;
+  discount_millimes: number;
+  shipping_millimes: number;
+  total_millimes: number;
 };
 
 export type CodOrderFormValues = {
@@ -99,6 +112,17 @@ padding:16px 18px;border-radius:18px;border:1px solid rgba(237,92,69,.45);backgr
 .prod-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
 .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:700;border:1px solid var(--line);color:var(--cream);background:rgba(14,22,32,.55)}
 .badge.pack{color:#FFD08A;border-color:rgba(255,208,138,.45);background:rgba(255,208,138,.08)}
+.badge.promo{color:var(--navy);background:var(--coral);border-color:var(--coral)}
+.price-wrap{display:flex;align-items:baseline;gap:6px}
+.price-strike{text-decoration:line-through;color:var(--muted);font-size:.9rem;font-weight:600}
+.offers-strip{margin:0 0 16px;padding:11px 14px;border-radius:14px;border:1px solid rgba(108,224,138,.32);background:rgba(108,224,138,.08);color:var(--cream);font-size:.86rem;font-weight:600;text-align:center}
+.pack-tiers{width:100%;border-collapse:collapse;margin-top:12px;font-size:.85rem}
+.pack-tiers td{padding:7px 10px;border-top:1px solid var(--line)}
+.pack-tiers tr:first-child td{border-top:0}
+.pack-tiers td:last-child{text-align:right;font-weight:700;color:var(--ok)}
+.summary-list{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(14,22,32,.55);border:1px solid rgba(108,224,138,.3);display:grid;gap:4px;font-size:.9rem;color:var(--cream)}
+.summary-row{display:flex;justify-content:space-between;gap:12px}
+.summary-row.total{padding-top:6px;margin-top:4px;border-top:1px solid var(--line);font-size:1rem;font-weight:800;color:var(--ok)}
 .price{font-size:1.18rem;font-weight:800;color:var(--coral)}
 .prod-title{margin:0;font-size:1.08rem;font-weight:700}
 .prod-desc{margin:0;color:var(--muted);font-size:.88rem;flex:1}
@@ -166,19 +190,40 @@ function renderProductCard(p: ShopProduct): string {
     p.image_count && p.image_count > 1
       ? ` <span class="badge pack">${escapeHtml(p.image_count)} planches</span>`
       : "";
+  const promoBadge = p.promo_label
+    ? ` <span class="badge promo" dir="auto">${escapeHtml(p.promo_label)}</span>`
+    : "";
+  const compareAtHtml =
+    p.compare_at_price_millimes && p.compare_at_price_millimes > p.price_millimes
+      ? `<span class="price-strike" dir="ltr">${escapeHtml(formatMillimes(p.compare_at_price_millimes))}</span>`
+      : "";
 
   return `<article class="card prod-card">
 <a href="/boutique/${encodeURIComponent(p.id)}">
 <img class="prod-img" src="/boutique/images/${encodeURIComponent(p.id)}" alt="${escapeHtml(p.title)}" loading="lazy">
 </a>
 <div class="prod-meta">
-<div><span class="badge">${escapeHtml(p.format)}</span> <span class="badge">${escapeHtml(catLabel)}</span>${imgCountBadge}</div>
-<span class="price" dir="ltr">${escapeHtml(formatMillimes(p.price_millimes))}</span>
+<div><span class="badge">${escapeHtml(p.format)}</span> <span class="badge">${escapeHtml(catLabel)}</span>${imgCountBadge}${promoBadge}</div>
+<span class="price-wrap">${compareAtHtml}<span class="price" dir="ltr">${escapeHtml(formatMillimes(p.price_millimes))}</span></span>
 </div>
 <h2 class="prod-title" dir="auto">${escapeHtml(p.title)}</h2>
 ${shortDesc ? `<p class="prod-desc" dir="auto">${escapeHtml(shortDesc)}</p>` : `<p class="prod-desc"></p>`}
 <a class="btn primary full" href="/boutique/${encodeURIComponent(p.id)}">Voir &amp; Commander</a>
 </article>`;
+}
+
+function renderConfirmedSummary(summary: ConfirmedOrderSummary | undefined): string {
+  if (!summary) return "";
+  const discountRow =
+    summary.discount_millimes > 0
+      ? `<div class="summary-row"><span>Remise</span><strong dir="ltr">-${escapeHtml(formatMillimes(summary.discount_millimes))}</strong></div>`
+      : "";
+  return `<div class="summary-list">
+<div class="summary-row"><span>Sous-total</span><strong dir="ltr">${escapeHtml(formatMillimes(summary.subtotal_millimes))}</strong></div>
+${discountRow}
+<div class="summary-row"><span>Livraison</span><strong dir="ltr">${escapeHtml(formatShippingLabel(summary.shipping_millimes))}</strong></div>
+<div class="summary-row total"><span>Total à payer</span><span dir="ltr">${escapeHtml(formatMillimes(summary.total_millimes))}</span></div>
+</div>`;
 }
 
 /** Public storefront catalog view (GET /boutique). */
@@ -203,7 +248,8 @@ ${activeCategory ? `<p style="margin-top:14px"><a class="btn secondary" href="/b
 
   return layout(
     "Boutique Athar — Dessins & Coloriages",
-    `<section class="hero">
+    `<div class="offers-strip">Livraison 8 DT partout en Tunisie · GRATUITE dès 2 packs ou dès 42 DT · -10 % dès 3 packs</div>
+<section class="hero">
 <h1>Boutique Athar</h1>
 <p>Dessins et packs de coloriage originaux livrés partout en Tunisie. Paiement à la livraison ou commande directe par DM.</p>
 </section>
@@ -228,6 +274,7 @@ export function shopProductView(params: {
   values?: CodOrderFormValues;
   error?: string;
   confirmedRef?: string;
+  confirmedSummary?: ConfirmedOrderSummary;
 }): string {
   const { product, csrfToken } = params;
   const images = params.images ?? [];
@@ -260,6 +307,7 @@ export function shopProductView(params: {
     ? `<div class="notice ok">
 Commande enregistrée ! Référence : <span class="mono" dir="ltr">${escapeHtml(params.confirmedRef)}</span>.<br>
 Notre équipe vous contactera très vite par téléphone ou WhatsApp pour confirmer la livraison (paiement à la livraison).
+${renderConfirmedSummary(params.confirmedSummary)}
 </div>`
     : "";
 
@@ -292,6 +340,24 @@ ${igDmUrl ? `<a class="btn ig" href="${escapeHtml(igDmUrl)}" target="_blank" rel
     images.length > 1
       ? ` <span class="badge pack">${escapeHtml(images.length)} planches</span>`
       : "";
+  const promoBadge = product.promo_label
+    ? ` <span class="badge promo" dir="auto">${escapeHtml(product.promo_label)}</span>`
+    : "";
+  const compareAtHtml =
+    product.compare_at_price_millimes && product.compare_at_price_millimes > product.price_millimes
+      ? `<span class="price-strike" dir="ltr">${escapeHtml(formatMillimes(product.compare_at_price_millimes))}</span>`
+      : "";
+
+  const packTiersHtml =
+    product.format === "Pack"
+      ? `<table class="pack-tiers" aria-label="Paliers et livraison">
+<tbody>
+<tr><td>1 pack</td><td>${product.price_millimes >= FREE_SHIPPING_THRESHOLD_MILLIMES ? "Livraison GRATUITE" : `+ ${formatMillimes(DEFAULT_SHIPPING_MILLIMES)} livraison`}</td></tr>
+<tr><td>2 packs</td><td>Livraison GRATUITE</td></tr>
+<tr><td>3+ packs</td><td>-10 % + Livraison GRATUITE</td></tr>
+</tbody>
+</table>`
+      : `<p class="muted" style="margin:8px 0 0">Livraison : 8 DT partout en Tunisie (GRATUITE dès 42 DT).</p>`;
 
   return layout(
     `${product.title} — Boutique Athar`,
@@ -307,12 +373,13 @@ ${galleryStrip}
 </div>
 <div>
 <div class="prod-meta" style="margin-bottom:8px">
-<div><span class="badge">${escapeHtml(product.format)}</span> <span class="badge">${escapeHtml(catLabel)}</span>${packCountBadge}</div>
-<span class="price" dir="ltr">${escapeHtml(priceLabel)}</span>
+<div><span class="badge">${escapeHtml(product.format)}</span> <span class="badge">${escapeHtml(catLabel)}</span>${packCountBadge}${promoBadge}</div>
+<span class="price-wrap">${compareAtHtml}<span class="price" dir="ltr">${escapeHtml(priceLabel)}</span></span>
 </div>
 <h1 style="margin:0 0 10px;font-size:1.4rem" dir="auto">${escapeHtml(product.title)}</h1>
 ${product.description ? `<p class="muted" style="margin:0 0 12px" dir="auto">${escapeHtml(product.description)}</p>` : ""}
 <p class="cod-note"><strong>Paiement à la livraison (COD)</strong> — Confirmation par téléphone/WhatsApp avant expédition.</p>
+${packTiersHtml}
 </div>
 </div>
 </section>
@@ -371,6 +438,7 @@ export function shopCustomBundleView(params: {
   values?: CustomBundleFormValues;
   error?: string;
   confirmedRef?: string;
+  confirmedSummary?: ConfirmedOrderSummary;
 }): string {
   const { products, csrfToken } = params;
   const v = params.values ?? {};
@@ -381,6 +449,7 @@ export function shopCustomBundleView(params: {
     ? `<div class="notice ok">
 Pack sur mesure enregistré ! Référence : <span class="mono" dir="ltr">${escapeHtml(params.confirmedRef)}</span>.<br>
 Notre équipe vous contactera rapidement par téléphone ou WhatsApp pour confirmer votre sélection et l'adresse de livraison.
+${renderConfirmedSummary(params.confirmedSummary)}
 </div>`
     : "";
 
@@ -492,6 +561,7 @@ ${dmSection}
 <span class="tier-pill">2 planches : tarif normal</span>
 <span class="tier-pill">3–4 planches : -10 %</span>
 <span class="tier-pill">5 à 12 planches : -15 %</span>
+<span class="tier-pill">Livraison 8 DT · GRATUITE dès 42 DT</span>
 </div>
 ${confirmedBanner}
 ${errBanner}
