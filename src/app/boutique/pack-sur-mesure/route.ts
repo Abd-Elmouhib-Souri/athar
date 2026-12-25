@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import {
   sendTelegramCustomBundleAlert,
@@ -7,9 +7,9 @@ import {
 import { normalizeTunisianPhone } from "@/lib/phone";
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
 import {
-  MAX_BUNDLE_ITEM_QTY,
-  MAX_BUNDLE_ITEMS,
-  MIN_BUNDLE_ITEMS,
+  DEFAULT_CUSTOM_PACK_SIZE,
+  getCustomBundleTierBySize,
+  getShopWhatsAppDigits,
   VALID_BUNDLE_FORMATS,
   VALID_GOVERNORATES,
 } from "@/lib/shop";
@@ -29,12 +29,39 @@ import {
   shopMessageView,
   type ConfirmedOrderSummary,
   type CustomBundleFormValues,
-  type ShopProduct,
+  type ShopSheet,
 } from "../views";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF_RE = /^ATH-[A-Z0-9]{6}$/;
 const BUNDLE_CSRF_SCOPE = "custom-bundle";
+
+// Strict CSP exclusively for the custom pack configurator: permits only
+// same-origin external scripts (/shop/bundle-builder.js), zero inline JS.
+const BUNDLE_BUILDER_CSP = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' https: data:",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+].join("; ");
+
+function bundleHtml(body: string, status: number): NextResponse {
+  return new NextResponse(body, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "same-origin",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": BUNDLE_BUILDER_CSP,
+    },
+  });
+}
 
 type BundleSummaryResult =
   | { status: "ok"; summary: ConfirmedOrderSummary }
@@ -42,25 +69,24 @@ type BundleSummaryResult =
 
 type CreateBundleResult =
   | { status: "ok"; bundle: TelegramCustomBundlePayload }
-  | { status: "product_unavailable"; product_id?: string }
+  | { status: "product_unavailable"; image_id?: string; product_id?: string }
   | { status: "invalid"; field?: string };
 
-async function loadActiveProducts(): Promise<ShopProduct[]> {
-  const { data, error } = await getSupabaseAdmin().rpc("list_active_shop_products", {
-    p_category: null,
-  });
+async function loadActiveSheets(): Promise<ShopSheet[]> {
+  const { data, error } = await getSupabaseAdmin().rpc("list_active_shop_sheets");
   if (error) throw error;
-  return Array.isArray(data) ? (data as ShopProduct[]) : [];
+  return Array.isArray(data) ? (data as ShopSheet[]) : [];
 }
 
 /**
  * GET /boutique/pack-sur-mesure
- * Renders the zero-JS custom bundle composer with active shop items,
- * tiered discount rules, bound HMAC CSRF token, and honeypot.
+ * Renders the 3-step "Build Your Own Pack" sheet-by-sheet configurator
+ * (5 / 10 / 15 sheets) with strict script-src 'self', bound HMAC CSRF token,
+ * honeypot, and PRG confirmation breakdown.
  */
 export async function GET(request: NextRequest) {
   try {
-    const products = await loadActiveProducts();
+    const sheets = await loadActiveSheets();
     const ordered = request.nextUrl.searchParams.get("ordered") === "1";
     const rawRef = request.nextUrl.searchParams.get("ref")?.trim() ?? "";
     const confirmedRef = ordered && REF_RE.test(rawRef) ? rawRef : undefined;
@@ -77,12 +103,13 @@ export async function GET(request: NextRequest) {
     }
 
     const csrfToken = createShopCsrfToken(BUNDLE_CSRF_SCOPE);
-    const res = html(
+    const res = bundleHtml(
       shopCustomBundleView({
-        products,
+        sheets,
         csrfToken,
         confirmedRef,
         confirmedSummary,
+        whatsappDigits: getShopWhatsAppDigits(),
       }),
       200,
     );
@@ -94,13 +121,19 @@ export async function GET(request: NextRequest) {
 }
 
 function renderBundleError(
-  products: ShopProduct[],
+  sheets: ShopSheet[],
   values: CustomBundleFormValues,
   error: string,
 ) {
   const freshCsrf = createShopCsrfToken(BUNDLE_CSRF_SCOPE);
-  const res = html(
-    shopCustomBundleView({ products, csrfToken: freshCsrf, values, error }),
+  const res = bundleHtml(
+    shopCustomBundleView({
+      sheets,
+      csrfToken: freshCsrf,
+      values,
+      error,
+      whatsappDigits: getShopWhatsAppDigits(),
+    }),
     400,
   );
   res.cookies.set(SHOP_CSRF_COOKIE, freshCsrf, shopCsrfCookieOptions(SHOP_CSRF_TTL_S));
@@ -109,8 +142,8 @@ function renderBundleError(
 
 /**
  * POST /boutique/pack-sur-mesure
- * Validates origin, honeypot, rate-limit, double-submit CSRF, item selection
- * (2..12 total sheets, 0..5 per item), computes tiered discount server-side via
+ * Validates origin, honeypot, rate-limit, double-submit CSRF, pack tier
+ * (5 / 10 / 15 sheets exact), computes tier pricing & shipping server-side via
  * create_shop_custom_bundle_order(), sends Telegram alert, and redirects 303.
  */
 export async function POST(request: NextRequest) {
@@ -157,9 +190,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const products = await loadActiveProducts();
+    const sheets = await loadActiveSheets();
 
     const bundleFormat = text("bundle_format") || "A4";
+    const packSizeRaw = text("pack_size") || String(DEFAULT_CUSTOM_PACK_SIZE);
+    const packSize = /^\d+$/.test(packSizeRaw) ? Number(packSizeRaw) : -1;
+    const tier = getCustomBundleTierBySize(packSize);
+
     const customerName = text("customer_name");
     const rawPhone = text("customer_phone");
     const governorate = text("governorate");
@@ -167,14 +204,24 @@ export async function POST(request: NextRequest) {
     const notes = text("notes");
 
     const quantities: Record<string, number> = {};
-    const selectedItems: { product_id: string; quantity: number }[] = [];
+    const selectedItems: { image_id?: string; product_id?: string; quantity: number }[] = [];
     let totalCount = 0;
     let badQty = false;
 
     for (const [key, val] of form.entries()) {
-      if (!key.startsWith("qty_") || typeof val !== "string") continue;
-      const productId = key.slice(4);
-      if (!UUID_RE.test(productId)) continue;
+      if (typeof val !== "string") continue;
+      let isSheetField = false;
+      let id = "";
+      if (key.startsWith("sheet_")) {
+        isSheetField = true;
+        id = key.slice(6);
+      } else if (key.startsWith("qty_")) {
+        id = key.slice(4);
+      } else {
+        continue;
+      }
+
+      if (!UUID_RE.test(id)) continue;
       const trimmed = val.trim();
       if (!trimmed || trimmed === "0") continue;
       if (!/^\d+$/.test(trimmed)) {
@@ -182,17 +229,24 @@ export async function POST(request: NextRequest) {
         break;
       }
       const qty = Number(trimmed);
-      if (qty < 1 || qty > MAX_BUNDLE_ITEM_QTY) {
+      if (qty < 1 || qty > 15) {
         badQty = true;
         break;
       }
-      quantities[productId] = qty;
-      selectedItems.push({ product_id: productId, quantity: qty });
+
+      if (isSheetField) {
+        quantities[id] = qty;
+        selectedItems.push({ image_id: id, quantity: qty });
+      } else {
+        quantities[id] = qty;
+        selectedItems.push({ product_id: id, quantity: qty });
+      }
       totalCount += qty;
     }
 
     const preserved: CustomBundleFormValues = {
       bundle_format: bundleFormat,
+      pack_size: tier ? tier.size : DEFAULT_CUSTOM_PACK_SIZE,
       quantities,
       customer_name: customerName,
       customer_phone: rawPhone,
@@ -202,25 +256,33 @@ export async function POST(request: NextRequest) {
     };
 
     if (!VALID_BUNDLE_FORMATS.has(bundleFormat)) {
-      return renderBundleError(products, preserved, "Format de pack invalide (A4, A3 ou A5).");
+      return renderBundleError(sheets, preserved, "Format de papier invalide (A4, A3 ou A5).");
+    }
+    if (!tier) {
+      return renderBundleError(
+        sheets,
+        preserved,
+        "Veuillez choisir un palier valide : Pack 5, Pack 10 ou Pack 15 feuilles.",
+      );
     }
     if (badQty) {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
-        `Chaque article peut être sélectionné entre 0 et ${MAX_BUNDLE_ITEM_QTY} exemplaires.`,
+        "Les quantités choisies pour les illustrations sont invalides.",
       );
     }
-    if (totalCount < MIN_BUNDLE_ITEMS || totalCount > MAX_BUNDLE_ITEMS) {
-      return renderBundleError(
-        products,
-        preserved,
-        `Sélectionnez entre ${MIN_BUNDLE_ITEMS} et ${MAX_BUNDLE_ITEMS} planches au total (actuellement : ${totalCount}).`,
-      );
+    if (totalCount !== tier.size) {
+      const diff = tier.size - totalCount;
+      const hint =
+        diff > 0
+          ? `Ajoutez encore ${diff} ${diff > 1 ? "feuilles" : "feuille"} pour compléter votre ${tier.name} (${tier.size} feuilles).`
+          : `Retirez ${Math.abs(diff)} ${Math.abs(diff) > 1 ? "feuilles" : "feuille"} en trop pour correspondre au ${tier.name} (${tier.size} feuilles).`;
+      return renderBundleError(sheets, preserved, hint);
     }
     if (customerName.length < 2 || customerName.length > 100) {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
         "Le nom complet doit contenir entre 2 et 100 caractères.",
       );
@@ -228,28 +290,28 @@ export async function POST(request: NextRequest) {
     const normalizedPhone = normalizeTunisianPhone(rawPhone);
     if (!normalizedPhone) {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
         "Numéro de téléphone tunisien invalide (attendu : 8 chiffres, ex. 22 123 456).",
       );
     }
     if (!VALID_GOVERNORATES.has(governorate)) {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
         "Veuillez sélectionner un gouvernorat tunisien valide.",
       );
     }
     if (address.length < 5 || address.length > 300) {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
         "L'adresse complète doit contenir entre 5 et 300 caractères.",
       );
     }
     if (notes.length > 300) {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
         "Les notes ne doivent pas dépasser 300 caractères.",
       );
@@ -264,22 +326,23 @@ export async function POST(request: NextRequest) {
       p_governorate: governorate,
       p_address: address,
       p_notes: notes,
+      p_pack_size: tier.size,
     });
     if (error) throw error;
 
     const result = data as CreateBundleResult;
     if (!result || result.status === "product_unavailable") {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
-        "Un des articles sélectionnés n'est plus disponible. Vérifiez votre sélection.",
+        "Une des illustrations sélectionnées n'est plus disponible. Vérifiez votre sélection.",
       );
     }
     if (result.status !== "ok") {
       return renderBundleError(
-        products,
+        sheets,
         preserved,
-        "Certaines informations du pack sont invalides. Vérifiez le formulaire.",
+        "Certaines informations du pack sont invalides. Vérifiez votre sélection et le formulaire.",
       );
     }
 

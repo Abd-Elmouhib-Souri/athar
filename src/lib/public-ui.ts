@@ -445,8 +445,8 @@ export function renderPublicFooter(): string {
 <h2>Service Client</h2>
 <ul class="foot-list">
 <li>Paiement à la livraison (COD)</li>
-<li>Livraison 8 DT · Gratuite dès 2 packs</li>
-<li>-10 % dès 3 packs</li>
+<li>Livraison 8 DT · Gratuite dès 44 DT</li>
+<li>2 packs ou Pack 15 feuilles</li>
 </ul>
 </div>
 <div class="foot-col">

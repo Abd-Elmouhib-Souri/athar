@@ -1,16 +1,43 @@
-// Shared constants, price formatting, governorates, and safe DM link builders
-// for the public Athar online shop (/boutique) and /admin shop management.
+// Shared constants, price formatting, custom pack tiers, governorates, and
+// safe DM link builders for the public Athar online shop (/boutique) and /admin.
 
-export const SHOP_CATEGORIES = ["cafe_chill", "mandala", "tunisie", "pack", "autre"] as const;
+export const SHOP_CATEGORIES = [
+  "velours",
+  "cafe_chill",
+  "cozy",
+  "educatif",
+  "mandala",
+  "tunisie",
+  "pack",
+  "autre",
+] as const;
 export type ShopCategory = (typeof SHOP_CATEGORIES)[number];
 
 export const SHOP_CATEGORY_LABELS: Record<string, string> = {
-  cafe_chill: "Café Chill",
+  velours: "Velours",
+  cafe_chill: "Café & Chill",
+  cozy: "Cozy",
+  educatif: "Éducatif",
   mandala: "Mandala",
   tunisie: "Tunisie",
   pack: "Pack",
   autre: "Autre",
 };
+
+export const BUNDLE_UNIVERSES = [
+  { key: "all", label: "Tous" },
+  { key: "velours", label: "Velours" },
+  { key: "cafe_chill", label: "Café & Chill" },
+  { key: "cozy", label: "Cozy" },
+  { key: "educatif", label: "Éducatif" },
+] as const;
+
+export const VALID_SHEET_UNIVERSES = new Set<string>([
+  "velours",
+  "cafe_chill",
+  "cozy",
+  "educatif",
+]);
 
 export const SHOP_FORMATS = ["A4", "A3", "A5", "Pack"] as const;
 export type ShopFormat = (typeof SHOP_FORMATS)[number];
@@ -18,9 +45,66 @@ export type ShopFormat = (typeof SHOP_FORMATS)[number];
 export const BUNDLE_FORMATS = ["A4", "A3", "A5"] as const;
 export type BundleFormat = (typeof BUNDLE_FORMATS)[number];
 
+export type CustomBundleTierCode = "decouverte" | "duo" | "atelier";
+
+export type CustomBundleTier = {
+  code: CustomBundleTierCode;
+  size: 5 | 10 | 15;
+  name: string;
+  badge: string;
+  priceMillimes: number;
+  shippingMillimes: number;
+  shippingNote: string;
+};
+
+export const CUSTOM_BUNDLE_TIERS: readonly CustomBundleTier[] = [
+  {
+    code: "decouverte",
+    size: 5,
+    name: "Pack Découverte",
+    badge: "",
+    priceMillimes: 18000,
+    shippingMillimes: 8000,
+    shippingNote: "+ 8 DT livraison",
+  },
+  {
+    code: "duo",
+    size: 10,
+    name: "Pack Duo",
+    badge: "Populaire",
+    priceMillimes: 29000,
+    shippingMillimes: 8000,
+    shippingNote: "+ 8 DT livraison",
+  },
+  {
+    code: "atelier",
+    size: 15,
+    name: "Pack Atelier",
+    badge: "Livraison offerte",
+    priceMillimes: 45000,
+    shippingMillimes: 0,
+    shippingNote: "Livraison gratuite",
+  },
+] as const;
+
+export const DEFAULT_CUSTOM_PACK_SIZE = 10;
+
+export function getCustomBundleTierBySize(size: number): CustomBundleTier | null {
+  return CUSTOM_BUNDLE_TIERS.find((t) => t.size === size) ?? null;
+}
+
+export function getCustomBundleTierLabel(codeOrCount: string | number | undefined): string {
+  if (codeOrCount === "decouverte" || codeOrCount === 5) return "Pack Découverte (5 feuilles)";
+  if (codeOrCount === "duo" || codeOrCount === 10) return "Pack Duo (10 feuilles)";
+  if (codeOrCount === "atelier" || codeOrCount === 15) return "Pack Atelier (15 feuilles)";
+  return "Pack sur mesure";
+}
+
 export type CustomBundleItemSnapshot = {
+  image_id?: string;
   product_id: string;
   title: string;
+  universe?: string;
   format: string;
   quantity: number;
   unit_price_millimes: number;
@@ -67,12 +151,13 @@ export const VALID_SHOP_FORMATS = new Set<string>(SHOP_FORMATS);
 export const VALID_BUNDLE_FORMATS = new Set<string>(BUNDLE_FORMATS);
 
 export const MAX_PACK_IMAGES = 12;
-export const MIN_BUNDLE_ITEMS = 2;
-export const MAX_BUNDLE_ITEMS = 12;
-export const MAX_BUNDLE_ITEM_QTY = 5;
 export const MAX_PROMO_LABEL_LENGTH = 40;
 export const DEFAULT_SHIPPING_MILLIMES = 8000;
-export const FREE_SHIPPING_THRESHOLD_MILLIMES = 42000;
+export const FREE_SHIPPING_THRESHOLD_MILLIMES = 44000;
+
+/** Unified shipping offer summary used across storefront, builder and footer. */
+export const UNIFIED_SHIPPING_RULE_COPY =
+  "Livraison 8 DT · Gratuite dès 44 DT (2 packs ou Pack 15 feuilles)";
 
 /** Formats COD shipping fee for display: 0 -> "GRATUITE", 8000 -> "8 DT". */
 export function formatShippingLabel(shippingMillimes: number): string {
@@ -118,12 +203,8 @@ export function formatMillimesInput(millimes: number): string {
   return `${whole}.${frac}`;
 }
 
-/** Builds a safe pre-filled WhatsApp DM URL when SHOP_WHATSAPP_PHONE is set. */
-export function buildShopDmWhatsAppUrl(product: {
-  title: string;
-  format: string;
-  price_millimes: number;
-}): string | null {
+/** Returns sanitized WhatsApp digits when SHOP_WHATSAPP_PHONE is configured. */
+export function getShopWhatsAppDigits(): string | null {
   const raw = process.env.SHOP_WHATSAPP_PHONE?.trim();
   if (!raw) return null;
 
@@ -131,6 +212,17 @@ export function buildShopDmWhatsAppUrl(product: {
   if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.length === 8) digits = `216${digits}`;
   if (!/^\d{8,15}$/.test(digits)) return null;
+  return digits;
+}
+
+/** Builds a safe pre-filled WhatsApp DM URL when SHOP_WHATSAPP_PHONE is set. */
+export function buildShopDmWhatsAppUrl(product: {
+  title: string;
+  format: string;
+  price_millimes: number;
+}): string | null {
+  const digits = getShopWhatsAppDigits();
+  if (!digits) return null;
 
   const msg = `Bonjour Athar ! Je souhaite commander l'article "${product.title}" (${product.format}) à ${formatMillimes(product.price_millimes)}.`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
@@ -178,25 +270,44 @@ export function buildAdminShopConfirmWhatsAppUrl(order: {
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
 
-/** Builds a pre-filled WhatsApp DM URL for composing a custom bundle directly by DM. */
-export function buildCustomBundleDmWhatsAppUrl(): string | null {
-  const raw = process.env.SHOP_WHATSAPP_PHONE?.trim();
-  if (!raw) return null;
+/** Builds a pre-filled WhatsApp DM URL for composing a custom pack by DM. */
+export function buildCustomBundleDmWhatsAppUrl(opts?: {
+  format?: string;
+  tier?: CustomBundleTier;
+  items?: { title: string; quantity: number }[];
+}): string | null {
+  const digits = getShopWhatsAppDigits();
+  if (!digits) return null;
 
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.length === 8) digits = `216${digits}`;
-  if (!/^\d{8,15}$/.test(digits)) return null;
+  if (!opts?.tier) {
+    const msg =
+      "Bonjour Athar ! Je souhaite composer un pack sur mesure de feuilles de coloriage (5, 10 ou 15 feuilles). Pouvez-vous m'aider à finaliser ma sélection ?";
+    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+  }
 
-  const msg =
-    "Bonjour Athar ! Je souhaite composer un pack sur mesure de planches de coloriage. Pouvez-vous m'aider à finaliser ma sélection ?";
-  return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+  const fmt = opts.format || "A4";
+  const total = opts.tier.priceMillimes + opts.tier.shippingMillimes;
+  const lines = [
+    "Bonjour Athar ! Je souhaite commander un pack sur mesure :",
+    `- Palier : ${opts.tier.name} (${opts.tier.size} feuilles — ${formatMillimes(opts.tier.priceMillimes)})`,
+    `- Format : ${fmt} (papier 160g)`,
+  ];
+  if (opts.items && opts.items.length > 0) {
+    lines.push("- Illustrations choisies :");
+    for (const item of opts.items) {
+      lines.push(`  • ${item.quantity}× ${item.title}`);
+    }
+  }
+  lines.push(`- Livraison : ${formatShippingLabel(opts.tier.shippingMillimes)}`);
+  lines.push(`- Total à la livraison : ${formatMillimes(total)}`);
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 /** Builds an operator WhatsApp confirmation link for a COD custom bundle order. */
 export function buildAdminCustomBundleConfirmWhatsAppUrl(bundle: {
   reference: string;
   bundle_format: string;
+  tier_code?: string;
   item_count: number;
   total_millimes: number;
   customer_name: string;
@@ -207,9 +318,10 @@ export function buildAdminCustomBundleConfirmWhatsAppUrl(bundle: {
   const digits = bundle.customer_phone.replace(/\D/g, "");
   if (!/^216[0-9]{8}$/.test(digits)) return null;
 
+  const tierLabel = getCustomBundleTierLabel(bundle.tier_code || bundle.item_count);
   const msg =
-    `Bonjour ${bundle.customer_name}, merci pour votre pack sur mesure Athar ${bundle.reference} ` +
-    `(${bundle.item_count} planches · format ${bundle.bundle_format}, total ${formatMillimes(bundle.total_millimes)}). ` +
+    `Bonjour ${bundle.customer_name}, merci pour votre ${tierLabel} Athar ${bundle.reference} ` +
+    `(format ${bundle.bundle_format}, total ${formatMillimes(bundle.total_millimes)}). ` +
     `Pouvez-vous nous confirmer l'adresse de livraison : ${bundle.address}, ${bundle.governorate} ?`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
