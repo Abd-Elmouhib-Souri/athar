@@ -205,6 +205,7 @@ export async function POST(
     const address = text("address");
     const qtyRaw = text("quantity") || "1";
     const notes = text("notes");
+    const includePencils = form.get("include_pencils") === "1";
 
     const preserved: CodOrderFormValues = {
       customer_name: customerName,
@@ -213,6 +214,7 @@ export async function POST(
       address,
       quantity: qtyRaw,
       notes,
+      include_pencils: includePencils,
     };
 
     if (customerName.length < 2 || customerName.length > 100) {
@@ -280,6 +282,7 @@ export async function POST(
       p_governorate: governorate,
       p_address: address,
       p_notes: notes,
+      p_include_pencils: includePencils,
     });
     if (error) throw error;
 

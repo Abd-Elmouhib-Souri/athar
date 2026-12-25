@@ -112,6 +112,8 @@ export type AdminShopCustomBundleRow = {
   items_snapshot: CustomBundleItemSnapshot[];
   subtotal_millimes: number;
   discount_millimes: number;
+  include_pencils?: boolean;
+  pencils_millimes?: number;
   shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
@@ -134,6 +136,8 @@ export type AdminShopOrderRow = {
   quantity: number;
   subtotal_millimes?: number;
   discount_millimes?: number;
+  include_pencils?: boolean;
+  pencils_millimes?: number;
   shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
@@ -662,6 +666,10 @@ function renderCustomBundleCard(b: AdminShopCustomBundleRow): string {
     b.discount_millimes > 0
       ? `<span>Remise : <strong>-${escapeHtml(formatMillimes(b.discount_millimes))}</strong></span>`
       : "";
+  const pencilsSpan =
+    b.include_pencils || (b.pencils_millimes ?? 0) > 0
+      ? `<span class="badge promo">Boîte de 12 crayons (+${escapeHtml(formatMillimes(b.pencils_millimes ?? 6000))})</span>`
+      : "";
   const shippingLabel = formatShippingLabel(b.shipping_millimes ?? 0);
 
   const notesHtml = b.notes
@@ -670,7 +678,7 @@ function renderCustomBundleCard(b: AdminShopCustomBundleRow): string {
 
   return `<article class="item">
 <div class="row">
-<div><strong class="mono" dir="ltr">${escapeHtml(b.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge}</div>
+<div><strong class="mono" dir="ltr">${escapeHtml(b.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge} ${pencilsSpan}</div>
 <strong dir="ltr">Total COD : ${escapeHtml(formatMillimes(b.total_millimes))}</strong>
 </div>
 <div class="stats" dir="ltr">
@@ -738,6 +746,10 @@ function renderShopOrderCard(o: AdminShopOrderRow): string {
   const shipping = o.shipping_millimes ?? 0;
   const discountSpan =
     discount > 0 ? `<span>Remise : <strong>-${escapeHtml(formatMillimes(discount))}</strong></span>` : "";
+  const pencilsSpan =
+    o.include_pencils || (o.pencils_millimes ?? 0) > 0
+      ? `<span class="badge promo">Boîte de 12 crayons (+${escapeHtml(formatMillimes(o.pencils_millimes ?? 6000))})</span>`
+      : "";
 
   const notesHtml = o.notes
     ? `<p class="muted" style="margin:6px 0 0" dir="auto">Notes : ${escapeHtml(o.notes)}</p>`
@@ -745,7 +757,7 @@ function renderShopOrderCard(o: AdminShopOrderRow): string {
 
   return `<article class="item">
 <div class="row">
-<div><strong class="mono" dir="ltr">${escapeHtml(o.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge}</div>
+<div><strong class="mono" dir="ltr">${escapeHtml(o.reference)}</strong> <span class="badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span> ${alertBadge} ${pencilsSpan}</div>
 <strong dir="ltr">Total COD : ${escapeHtml(formatMillimes(o.total_millimes))}</strong>
 </div>
 <div class="stats" dir="ltr">

@@ -202,6 +202,7 @@ export async function POST(request: NextRequest) {
     const governorate = text("governorate");
     const address = text("address");
     const notes = text("notes");
+    const includePencils = form.get("include_pencils") === "1";
 
     const quantities: Record<string, number> = {};
     const selectedItems: { image_id?: string; product_id?: string; quantity: number }[] = [];
@@ -253,6 +254,7 @@ export async function POST(request: NextRequest) {
       governorate,
       address,
       notes,
+      include_pencils: includePencils,
     };
 
     if (!VALID_BUNDLE_FORMATS.has(bundleFormat)) {
@@ -327,6 +329,7 @@ export async function POST(request: NextRequest) {
       p_address: address,
       p_notes: notes,
       p_pack_size: tier.size,
+      p_include_pencils: includePencils,
     });
     if (error) throw error;
 

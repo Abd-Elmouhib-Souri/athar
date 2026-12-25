@@ -1,5 +1,5 @@
-// Shared constants, price formatting, custom pack tiers, governorates, and
-// safe DM link builders for the public Athar online shop (/boutique) and /admin.
+// Shared constants, price formatting, custom pack tiers (24 / 36 / 49 DT),
+// 12-pencils order bump (+6 DT), governorates, and safe DM link builders.
 
 export const SHOP_CATEGORIES = [
   "velours",
@@ -51,10 +51,11 @@ export type CustomBundleTier = {
   code: CustomBundleTierCode;
   size: 5 | 10 | 15;
   name: string;
+  shortName: string;
   badge: string;
   priceMillimes: number;
   shippingMillimes: number;
-  shippingNote: string;
+  freeShipping: boolean;
 };
 
 export const CUSTOM_BUNDLE_TIERS: readonly CustomBundleTier[] = [
@@ -62,32 +63,38 @@ export const CUSTOM_BUNDLE_TIERS: readonly CustomBundleTier[] = [
     code: "decouverte",
     size: 5,
     name: "Pack Découverte",
+    shortName: "Pack 5",
     badge: "",
-    priceMillimes: 18000,
+    priceMillimes: 24000,
     shippingMillimes: 8000,
-    shippingNote: "+ 8 DT livraison",
+    freeShipping: false,
   },
   {
     code: "duo",
     size: 10,
     name: "Pack Duo",
+    shortName: "Pack 10",
     badge: "Populaire",
-    priceMillimes: 29000,
+    priceMillimes: 36000,
     shippingMillimes: 8000,
-    shippingNote: "+ 8 DT livraison",
+    freeShipping: false,
   },
   {
     code: "atelier",
     size: 15,
     name: "Pack Atelier",
+    shortName: "Pack 15",
     badge: "Livraison offerte",
-    priceMillimes: 45000,
+    priceMillimes: 49000,
     shippingMillimes: 0,
-    shippingNote: "Livraison gratuite",
+    freeShipping: true,
   },
 ] as const;
 
 export const DEFAULT_CUSTOM_PACK_SIZE = 10;
+
+export const PENCILS_BUMP_MILLIMES = 6000;
+export const PENCILS_BUMP_LABEL = "Boîte de 12 crayons de couleur (+6 DT)";
 
 export function getCustomBundleTierBySize(size: number): CustomBundleTier | null {
   return CUSTOM_BUNDLE_TIERS.find((t) => t.size === size) ?? null;
@@ -155,11 +162,11 @@ export const MAX_PROMO_LABEL_LENGTH = 40;
 export const DEFAULT_SHIPPING_MILLIMES = 8000;
 export const FREE_SHIPPING_THRESHOLD_MILLIMES = 44000;
 
-/** Unified shipping offer summary used across storefront, builder and footer. */
-export const UNIFIED_SHIPPING_RULE_COPY =
-  "Livraison 8 DT · Gratuite dès 44 DT (2 packs ou Pack 15 feuilles)";
+/** Benefit-oriented storefront shipping banner copy (no "8 DT" friction). */
+export const STOREFRONT_SHIPPING_BENEFIT_COPY =
+  "Livraison offerte dès le 2ᵉ pack (ou Pack 15 feuilles)";
 
-/** Formats COD shipping fee for display: 0 -> "GRATUITE", 8000 -> "8 DT". */
+/** Formats COD shipping fee for checkout & admin: 0 -> "Offerte (GRATUITE)", 8000 -> "8 DT". */
 export function formatShippingLabel(shippingMillimes: number): string {
   return shippingMillimes <= 0 ? "GRATUITE" : formatMillimes(shippingMillimes);
 }
@@ -216,16 +223,38 @@ export function getShopWhatsAppDigits(): string | null {
 }
 
 /** Builds a safe pre-filled WhatsApp DM URL when SHOP_WHATSAPP_PHONE is set. */
-export function buildShopDmWhatsAppUrl(product: {
-  title: string;
-  format: string;
-  price_millimes: number;
-}): string | null {
+export function buildShopDmWhatsAppUrl(
+  product: {
+    title: string;
+    format: string;
+    price_millimes: number;
+  },
+  opts?: { quantity?: number; includePencils?: boolean },
+): string | null {
   const digits = getShopWhatsAppDigits();
   if (!digits) return null;
 
-  const msg = `Bonjour Athar ! Je souhaite commander l'article "${product.title}" (${product.format}) à ${formatMillimes(product.price_millimes)}.`;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+  const qty = Math.min(20, Math.max(1, opts?.quantity ?? 1));
+  const subtotal = product.price_millimes * qty;
+  const discount =
+    product.format === "Pack" && qty >= 3 ? Math.trunc((subtotal * 10) / 100) : 0;
+  const net = subtotal - discount;
+  const shipping =
+    (product.format === "Pack" && qty >= 2) || net >= FREE_SHIPPING_THRESHOLD_MILLIMES
+      ? 0
+      : DEFAULT_SHIPPING_MILLIMES;
+  const pencils = opts?.includePencils ? PENCILS_BUMP_MILLIMES : 0;
+  const total = net + pencils + shipping;
+
+  const lines = [
+    `Bonjour Athar ! Je souhaite commander "${product.title}" (${product.format}) × ${qty} à ${formatMillimes(product.price_millimes)}.`,
+  ];
+  if (opts?.includePencils) {
+    lines.push(`+ Option : ${PENCILS_BUMP_LABEL}`);
+  }
+  lines.push(`Livraison : ${shipping === 0 ? "Offerte" : formatMillimes(shipping)}`);
+  lines.push(`Total à la livraison : ${formatMillimes(total)}`);
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 /** Builds a safe Instagram DM URL when SHOP_INSTAGRAM_URL or SHOP_INSTAGRAM_HANDLE is set. */
@@ -254,6 +283,7 @@ export function buildAdminShopConfirmWhatsAppUrl(order: {
   reference: string;
   product_title_snapshot: string;
   quantity: number;
+  include_pencils?: boolean;
   total_millimes: number;
   customer_name: string;
   customer_phone: string;
@@ -263,9 +293,10 @@ export function buildAdminShopConfirmWhatsAppUrl(order: {
   const digits = order.customer_phone.replace(/\D/g, "");
   if (!/^216[0-9]{8}$/.test(digits)) return null;
 
+  const pencilsNote = order.include_pencils ? " + Boîte 12 crayons" : "";
   const msg =
     `Bonjour ${order.customer_name}, merci pour votre commande Athar ${order.reference} ` +
-    `(${order.product_title_snapshot} × ${order.quantity}, total ${formatMillimes(order.total_millimes)}). ` +
+    `(${order.product_title_snapshot} × ${order.quantity}${pencilsNote}, total ${formatMillimes(order.total_millimes)}). ` +
     `Pouvez-vous nous confirmer l'adresse de livraison : ${order.address}, ${order.governorate} ?`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
@@ -275,6 +306,7 @@ export function buildCustomBundleDmWhatsAppUrl(opts?: {
   format?: string;
   tier?: CustomBundleTier;
   items?: { title: string; quantity: number }[];
+  includePencils?: boolean;
 }): string | null {
   const digits = getShopWhatsAppDigits();
   if (!digits) return null;
@@ -286,7 +318,8 @@ export function buildCustomBundleDmWhatsAppUrl(opts?: {
   }
 
   const fmt = opts.format || "A4";
-  const total = opts.tier.priceMillimes + opts.tier.shippingMillimes;
+  const pencils = opts.includePencils ? PENCILS_BUMP_MILLIMES : 0;
+  const total = opts.tier.priceMillimes + pencils + opts.tier.shippingMillimes;
   const lines = [
     "Bonjour Athar ! Je souhaite commander un pack sur mesure :",
     `- Palier : ${opts.tier.name} (${opts.tier.size} feuilles — ${formatMillimes(opts.tier.priceMillimes)})`,
@@ -298,7 +331,10 @@ export function buildCustomBundleDmWhatsAppUrl(opts?: {
       lines.push(`  • ${item.quantity}× ${item.title}`);
     }
   }
-  lines.push(`- Livraison : ${formatShippingLabel(opts.tier.shippingMillimes)}`);
+  if (opts.includePencils) {
+    lines.push(`- Option : ${PENCILS_BUMP_LABEL}`);
+  }
+  lines.push(`- Livraison : ${opts.tier.shippingMillimes === 0 ? "Offerte" : formatMillimes(opts.tier.shippingMillimes)}`);
   lines.push(`- Total à la livraison : ${formatMillimes(total)}`);
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
@@ -309,6 +345,7 @@ export function buildAdminCustomBundleConfirmWhatsAppUrl(bundle: {
   bundle_format: string;
   tier_code?: string;
   item_count: number;
+  include_pencils?: boolean;
   total_millimes: number;
   customer_name: string;
   customer_phone: string;
@@ -319,9 +356,10 @@ export function buildAdminCustomBundleConfirmWhatsAppUrl(bundle: {
   if (!/^216[0-9]{8}$/.test(digits)) return null;
 
   const tierLabel = getCustomBundleTierLabel(bundle.tier_code || bundle.item_count);
+  const pencilsNote = bundle.include_pencils ? " + Boîte 12 crayons" : "";
   const msg =
     `Bonjour ${bundle.customer_name}, merci pour votre ${tierLabel} Athar ${bundle.reference} ` +
-    `(format ${bundle.bundle_format}, total ${formatMillimes(bundle.total_millimes)}). ` +
+    `(format ${bundle.bundle_format}${pencilsNote}, total ${formatMillimes(bundle.total_millimes)}). ` +
     `Pouvez-vous nous confirmer l'adresse de livraison : ${bundle.address}, ${bundle.governorate} ?`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
