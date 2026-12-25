@@ -1,0 +1,504 @@
+// Progressive-enhancement controller for /boutique/pack-sur-mesure
+// (CSP: script-src 'self', zero inline scripts, zero inline style writes).
+(function () {
+  "use strict";
+
+  var root = document.getElementById("bundle-builder-root");
+  if (!root) return;
+
+  var TIERS = {
+    5: {
+      size: 5,
+      code: "decouverte",
+      name: "Pack Découverte",
+      price: 18000,
+      shipping: 8000,
+      nextSize: 10,
+      nextLabel: "Passer au Pack 10",
+      upsellText:
+        "Pack 5 feuilles complet ! Passez au Pack Duo (10 feuilles — 29 DT) ou retirez une planche.",
+    },
+    10: {
+      size: 10,
+      code: "duo",
+      name: "Pack Duo",
+      price: 29000,
+      shipping: 8000,
+      nextSize: 15,
+      nextLabel: "Passer au Pack 15",
+      upsellText:
+        "Pack 10 feuilles complet ! Passez au Pack Atelier (15 feuilles — 45 DT, livraison offerte) ou retirez une planche.",
+    },
+    15: {
+      size: 15,
+      code: "atelier",
+      name: "Pack Atelier",
+      price: 45000,
+      shipping: 0,
+      nextSize: null,
+      nextLabel: "",
+      upsellText:
+        "Maximum atteint (15 feuilles). Pour une commande plus grande, contactez-nous sur WhatsApp.",
+    },
+  };
+
+  var waDigits = (root.getAttribute("data-wa-digits") || "").trim();
+  var formatSelect = document.getElementById("bundle_format");
+  var tierRadios = Array.prototype.slice.call(
+    root.querySelectorAll('input[name="pack_size"]'),
+  );
+  var tierCards = Array.prototype.slice.call(root.querySelectorAll(".tier-card"));
+  var filterButtons = Array.prototype.slice.call(
+    root.querySelectorAll(".univ-pill"),
+  );
+  var sheetCards = Array.prototype.slice.call(root.querySelectorAll(".sheet-card"));
+  var emptyFilterBox = document.getElementById("empty-filter-msg");
+
+  var overflowAlert = document.getElementById("tier-overflow-alert");
+  var overflowText = document.getElementById("tier-overflow-text");
+  var upsellToast = document.getElementById("upsell-toast");
+  var upsellToastText = document.getElementById("upsell-toast-text");
+  var upsellToastActions = document.getElementById("upsell-toast-actions");
+  var upsellCloseBtn = document.getElementById("upsell-toast-close");
+
+  var progressBar = document.getElementById("bundle-progress");
+  var progressLabel = document.getElementById("bundle-progress-label");
+  var mobileProgressBar = document.getElementById("mobile-bundle-progress");
+  var mobileProgressLabel = document.getElementById("mobile-progress-label");
+  var mobileTotalLabel = document.getElementById("mobile-total-label");
+
+  var selectedListEl = document.getElementById("selected-items-list");
+  var selectedEmptyEl = document.getElementById("selected-items-empty");
+  var summaryTierEl = document.getElementById("summary-tier-label");
+  var summarySubtotalEl = document.getElementById("summary-subtotal");
+  var summaryShippingEl = document.getElementById("summary-shipping");
+  var summaryTotalEl = document.getElementById("summary-total");
+  var submitBtn = document.getElementById("bundle-submit-btn");
+  var waLink = document.getElementById("bundle-wa-link");
+
+  var state = {
+    packSize: 10,
+    activeUniverse: "all",
+    quantities: {},
+    sheetsById: {},
+    sheetOrder: [],
+    toastTimer: null,
+  };
+
+  function formatMillimes(m) {
+    var whole = Math.floor(m / 1000);
+    var rem = m % 1000;
+    if (rem === 0) return whole + " DT";
+    var frac = String(rem);
+    while (frac.length < 3) frac = "0" + frac;
+    return whole + "," + frac + " DT";
+  }
+
+  function formatShipping(m) {
+    return m <= 0 ? "Gratuite (0 DT)" : formatMillimes(m);
+  }
+
+  // Hydrate initial state from server-rendered DOM.
+  tierRadios.forEach(function (radio) {
+    if (radio.checked) {
+      var parsed = parseInt(radio.value, 10);
+      if (TIERS[parsed]) state.packSize = parsed;
+    }
+  });
+
+  sheetCards.forEach(function (card) {
+    var id = card.getAttribute("data-sheet-id");
+    var title = card.getAttribute("data-sheet-title") || "";
+    var universe = card.getAttribute("data-sheet-universe") || "cozy";
+    var input = card.querySelector('input[data-role="sheet-qty"]');
+    var qty = input ? parseInt(input.value, 10) || 0 : 0;
+    if (qty < 0) qty = 0;
+    if (qty > 15) qty = 15;
+    if (id) {
+      state.sheetOrder.push(id);
+      state.sheetsById[id] = {
+        id: id,
+        title: title,
+        universe: universe,
+        card: card,
+        input: input,
+        badge: card.querySelector('[data-role="sheet-badge"]'),
+        countEl: card.querySelector('[data-role="sheet-count"]'),
+        minusBtn: card.querySelector('[data-action="minus"]'),
+        plusBtn: card.querySelector('[data-action="plus"]'),
+      };
+      state.quantities[id] = qty;
+    }
+  });
+
+  function getTotalCount() {
+    var sum = 0;
+    for (var i = 0; i < state.sheetOrder.length; i++) {
+      sum += state.quantities[state.sheetOrder[i]] || 0;
+    }
+    return sum;
+  }
+
+  function getSelectedItems() {
+    var items = [];
+    for (var i = 0; i < state.sheetOrder.length; i++) {
+      var id = state.sheetOrder[i];
+      var q = state.quantities[id] || 0;
+      if (q > 0) {
+        items.push({ id: id, title: state.sheetsById[id].title, quantity: q });
+      }
+    }
+    return items;
+  }
+
+  function hideToast() {
+    if (!upsellToast) return;
+    upsellToast.hidden = true;
+    if (state.toastTimer) {
+      clearTimeout(state.toastTimer);
+      state.toastTimer = null;
+    }
+  }
+
+  function buildWhatsAppHref(customMsg) {
+    if (!waDigits) return "";
+    return "https://wa.me/" + waDigits + "?text=" + encodeURIComponent(customMsg);
+  }
+
+  function buildCurrentWhatsAppUrl() {
+    if (!waDigits) return "";
+    var tier = TIERS[state.packSize] || TIERS[10];
+    var fmt = formatSelect ? formatSelect.value : "A4";
+    var items = getSelectedItems();
+    var total = tier.price + tier.shipping;
+    var lines = [
+      "Bonjour Athar ! Je souhaite commander un pack sur mesure :",
+      "- Palier : " + tier.name + " (" + tier.size + " feuilles — " + formatMillimes(tier.price) + ")",
+      "- Format : " + fmt + " (papier 160g)",
+    ];
+    if (items.length > 0) {
+      lines.push("- Illustrations choisies :");
+      items.forEach(function (it) {
+        lines.push("  • " + it.quantity + "× " + it.title);
+      });
+    } else {
+      lines.push("- Illustrations : à définir ensemble");
+    }
+    lines.push("- Livraison : " + (tier.shipping <= 0 ? "Gratuite (0 DT)" : formatMillimes(tier.shipping)));
+    lines.push("- Total à la livraison : " + formatMillimes(total));
+    return buildWhatsAppHref(lines.join("\n"));
+  }
+
+  function showUpsellToast() {
+    if (!upsellToast || !upsellToastText || !upsellToastActions) return;
+    var tier = TIERS[state.packSize] || TIERS[10];
+    upsellToastText.textContent = tier.upsellText;
+    upsellToastActions.textContent = "";
+
+    if (tier.nextSize && TIERS[tier.nextSize]) {
+      var upBtn = document.createElement("button");
+      upBtn.type = "button";
+      upBtn.className = "toast-upgrade-btn";
+      upBtn.textContent = tier.nextLabel;
+      upBtn.addEventListener("click", function () {
+        setPackSize(tier.nextSize);
+        hideToast();
+      });
+      upsellToastActions.appendChild(upBtn);
+    } else if (waDigits) {
+      var waBtn = document.createElement("a");
+      waBtn.className = "toast-wa-btn";
+      waBtn.href = buildWhatsAppHref(
+        "Bonjour Athar ! Je souhaite commander un pack sur mesure de plus de 15 feuilles.",
+      );
+      waBtn.target = "_blank";
+      waBtn.rel = "noopener noreferrer";
+      waBtn.textContent = "Contacter sur WhatsApp";
+      upsellToastActions.appendChild(waBtn);
+    }
+
+    upsellToast.hidden = false;
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(hideToast, 7000);
+  }
+
+  function setPackSize(nextSize) {
+    if (!TIERS[nextSize]) return;
+    state.packSize = nextSize;
+    tierRadios.forEach(function (radio) {
+      radio.checked = parseInt(radio.value, 10) === nextSize;
+    });
+    renderAll();
+  }
+
+  function setSheetQty(id, nextQty) {
+    var sheet = state.sheetsById[id];
+    if (!sheet) return;
+    var clamped = Math.max(0, Math.min(15, nextQty));
+    state.quantities[id] = clamped;
+    if (sheet.input) sheet.input.value = String(clamped);
+    renderAll();
+  }
+
+  function applyUniverseFilter() {
+    var visibleCount = 0;
+    filterButtons.forEach(function (btn) {
+      var key = btn.getAttribute("data-universe") || "all";
+      var isActive = key === state.activeUniverse;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+    });
+
+    sheetCards.forEach(function (card) {
+      var univ = card.getAttribute("data-sheet-universe") || "cozy";
+      var show = state.activeUniverse === "all" || univ === state.activeUniverse;
+      card.hidden = !show;
+      if (show) visibleCount += 1;
+    });
+
+    if (emptyFilterBox) {
+      emptyFilterBox.hidden = visibleCount > 0;
+    }
+  }
+
+  function renderSelectedList(items) {
+    if (!selectedListEl || !selectedEmptyEl) return;
+    selectedListEl.textContent = "";
+    if (items.length === 0) {
+      selectedEmptyEl.hidden = false;
+      selectedListEl.hidden = true;
+      return;
+    }
+    selectedEmptyEl.hidden = true;
+    selectedListEl.hidden = false;
+
+    items.forEach(function (item) {
+      var li = document.createElement("li");
+      li.className = "sel-row";
+
+      var labelSpan = document.createElement("span");
+      labelSpan.className = "sel-title";
+      labelSpan.setAttribute("dir", "auto");
+
+      var qtyStrong = document.createElement("strong");
+      qtyStrong.className = "sel-qty";
+      qtyStrong.textContent = item.quantity + "× ";
+
+      labelSpan.appendChild(qtyStrong);
+      labelSpan.appendChild(document.createTextNode(item.title));
+
+      var rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "sel-remove";
+      rmBtn.setAttribute("aria-label", "Retirer " + item.title);
+      rmBtn.textContent = "×";
+      rmBtn.addEventListener("click", function () {
+        setSheetQty(item.id, 0);
+      });
+
+      li.appendChild(labelSpan);
+      li.appendChild(rmBtn);
+      selectedListEl.appendChild(li);
+    });
+  }
+
+  function renderAll() {
+    var tier = TIERS[state.packSize] || TIERS[10];
+    var total = getTotalCount();
+    var target = tier.size;
+    var remaining = target - total;
+    var items = getSelectedItems();
+
+    // Update tier cards active state.
+    tierCards.forEach(function (card) {
+      var cardSize = parseInt(card.getAttribute("data-tier-size") || "0", 10);
+      card.classList.toggle("is-selected", cardSize === target);
+    });
+
+    // Update each sheet card badge, counter, and stepper buttons.
+    for (var i = 0; i < state.sheetOrder.length; i++) {
+      var id = state.sheetOrder[i];
+      var s = state.sheetsById[id];
+      var q = state.quantities[id] || 0;
+      s.card.classList.toggle("is-picked", q > 0);
+      if (s.badge) {
+        s.badge.hidden = q <= 0;
+        s.badge.textContent = "×" + q;
+      }
+      if (s.countEl) s.countEl.textContent = String(q);
+      if (s.minusBtn) s.minusBtn.disabled = q <= 0;
+      if (s.plusBtn) {
+        s.plusBtn.setAttribute("aria-disabled", total >= target ? "true" : "false");
+        s.plusBtn.classList.toggle("at-limit", total >= target);
+      }
+    }
+
+    // Update progress bars (desktop sticky + mobile fixed bar).
+    var progressValue = Math.min(total, target);
+    if (progressBar) {
+      progressBar.max = target;
+      progressBar.value = progressValue;
+      progressBar.classList.toggle("is-complete", total === target);
+      progressBar.classList.toggle("is-over", total > target);
+    }
+    if (mobileProgressBar) {
+      mobileProgressBar.max = target;
+      mobileProgressBar.value = progressValue;
+      mobileProgressBar.classList.toggle("is-complete", total === target);
+      mobileProgressBar.classList.toggle("is-over", total > target);
+    }
+
+    var statusMsg;
+    var mobileMsg;
+    if (remaining > 0) {
+      statusMsg =
+        total +
+        " / " +
+        target +
+        " feuilles choisies — encore " +
+        remaining +
+        (remaining > 1 ? " feuilles" : " feuille") +
+        " pour valider";
+      mobileMsg =
+        total +
+        " / " +
+        target +
+        " feuilles · encore " +
+        remaining;
+    } else if (remaining === 0) {
+      statusMsg =
+        target + " / " + target + " feuilles choisies — Pack complet, prêt à commander";
+      mobileMsg = target + " / " + target + " feuilles · Pack prêt";
+    } else {
+      var excess = Math.abs(remaining);
+      statusMsg =
+        total +
+        " / " +
+        target +
+        " feuilles choisies — retirez " +
+        excess +
+        (excess > 1 ? " feuilles" : " feuille") +
+        " en trop";
+      mobileMsg = total + " / " + target + " · -" + excess + " en trop";
+    }
+
+    if (progressLabel) progressLabel.textContent = statusMsg;
+    if (mobileProgressLabel) mobileProgressLabel.textContent = mobileMsg;
+
+    // Downsizing overflow alert.
+    if (overflowAlert && overflowText) {
+      if (total > target) {
+        var over = total - target;
+        overflowText.textContent =
+          "Vous avez déjà sélectionné " +
+          total +
+          " feuilles pour ce pack de " +
+          target +
+          " feuilles. Retirez " +
+          over +
+          (over > 1 ? " feuilles" : " feuille") +
+          " ou sélectionnez un palier supérieur.";
+        overflowAlert.hidden = false;
+      } else {
+        overflowAlert.hidden = true;
+      }
+    }
+
+    // Selected illustrations list.
+    renderSelectedList(items);
+
+    // Pricing breakdown.
+    var grandTotal = tier.price + tier.shipping;
+    if (summaryTierEl) {
+      summaryTierEl.textContent = tier.name + " (" + tier.size + " feuilles)";
+    }
+    if (summarySubtotalEl) summarySubtotalEl.textContent = formatMillimes(tier.price);
+    if (summaryShippingEl) {
+      summaryShippingEl.textContent = formatShipping(tier.shipping);
+      summaryShippingEl.classList.toggle("is-free", tier.shipping <= 0);
+    }
+    if (summaryTotalEl) summaryTotalEl.textContent = formatMillimes(grandTotal);
+    if (mobileTotalLabel) mobileTotalLabel.textContent = formatMillimes(grandTotal);
+
+    // Dynamic submit CTA button.
+    if (submitBtn) {
+      if (remaining > 0) {
+        submitBtn.disabled = true;
+        submitBtn.textContent =
+          "Ajoutez encore " +
+          remaining +
+          (remaining > 1 ? " feuilles" : " feuille");
+      } else if (remaining < 0) {
+        var extra = Math.abs(remaining);
+        submitBtn.disabled = true;
+        submitBtn.textContent =
+          "Retirez " + extra + (extra > 1 ? " feuilles" : " feuille") + " en trop";
+      } else {
+        submitBtn.disabled = false;
+        submitBtn.textContent =
+          "Commander mon pack sur mesure (Paiement à la livraison)";
+      }
+    }
+
+    // Live pre-filled WhatsApp DM button.
+    if (waLink && waDigits) {
+      waLink.href = buildCurrentWhatsAppUrl();
+    }
+  }
+
+  // Bind tier radios.
+  tierRadios.forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      var parsed = parseInt(radio.value, 10);
+      if (TIERS[parsed]) {
+        hideToast();
+        setPackSize(parsed);
+      }
+    });
+  });
+
+  // Bind universe filters.
+  filterButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      state.activeUniverse = btn.getAttribute("data-universe") || "all";
+      applyUniverseFilter();
+    });
+  });
+
+  // Bind sheet +/- tactile buttons.
+  state.sheetOrder.forEach(function (id) {
+    var s = state.sheetsById[id];
+    if (s.minusBtn) {
+      s.minusBtn.addEventListener("click", function () {
+        var cur = state.quantities[id] || 0;
+        if (cur > 0) {
+          hideToast();
+          setSheetQty(id, cur - 1);
+        }
+      });
+    }
+    if (s.plusBtn) {
+      s.plusBtn.addEventListener("click", function () {
+        var total = getTotalCount();
+        var target = (TIERS[state.packSize] || TIERS[10]).size;
+        if (total >= target) {
+          showUpsellToast();
+          return;
+        }
+        var cur = state.quantities[id] || 0;
+        setSheetQty(id, cur + 1);
+      });
+    }
+  });
+
+  if (formatSelect) {
+    formatSelect.addEventListener("change", renderAll);
+  }
+
+  if (upsellCloseBtn) {
+    upsellCloseBtn.addEventListener("click", hideToast);
+  }
+
+  applyUniverseFilter();
+  renderAll();
+})();

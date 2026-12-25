@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# HTTP invariants for Tranche 11:
+# HTTP invariants for multi-image shop packs & Build-Your-Own-Pack configurator:
 # 1. Multi-image shop packs (upload 2 PNGs, reject 1 bad file, ?img= proxy serves
-#    exact image, set_cover updates cover, delete removes image, cannot delete last).
-# 2. Custom bundle composer (/boutique/pack-sur-mesure): CSRF + honeypot guards,
-#    <2 and >12 sheet rejection, valid COD bundle with server-side discount,
-#    admin status lifecycle (pending -> confirmed -> shipped -> delivered -> 409).
+#    exact image, set_cover updates cover, delete removes image, cannot delete last,
+#    update_meta names an individual sheet & universe).
+# 2. 3-step custom pack configurator (/boutique/pack-sur-mesure):
+#    - strict CSP script-src 'self' (no unsafe-inline), external /shop/bundle-builder.js
+#    - 3 tiers (Pack Découverte 5 / 18 DT, Pack Duo 10 / 29 DT, Pack Atelier 15 / 45 DT)
+#    - universe filters (Velours, Café & Chill, Cozy, Éducatif) & zero unit prices on cards
+#    - CSRF + honeypot guards, mismatch/overflow count rejection (400)
+#    - valid Pack 5 (18 DT + 8 DT = 26 DT) and Pack 15 (45 DT + GRATUITE = 45 DT)
+#    - admin bundle display + status lifecycle (pending -> confirmed -> shipped -> delivered -> 409).
 # 3. Loyalty-to-shop compact editorial bridge on /mes-cartes.
 
 set -uo pipefail
@@ -49,7 +54,7 @@ fi
 DUMMY_UUID="00000000-0000-4000-8000-000000000011"
 DUMMY_IMG_UUID="00000000-0000-4000-8000-000000000012"
 
-# 1. Auth & CSRF guards on new Tranche 11 admin routes.
+# 1. Auth & CSRF guards on admin pack/bundle routes.
 http_request POST "/admin/shop/products/${DUMMY_UUID}/images" \
   -H "Origin: ${TEST_BASE_URL}" \
   -F "files=@${TMP_PNG_1_CURL};type=image/png"
@@ -102,7 +107,7 @@ http_request POST "/admin/shop/products" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}" \
   -F "title=Pack Multi Planches" \
-  -F "category=pack" \
+  -F "category=velours" \
   -F "format=Pack" \
   -F "price_dt=20" \
   -F "description=Pack de 2 planches originales" \
@@ -111,28 +116,18 @@ http_request POST "/admin/shop/products" \
 assert_status "Multi-image pack upload with 2 valid PNGs returns 303" "303"
 assert_header_contains "Multi-image upload redirects with shop_product_added" "location" "/admin?notice=shop_product_added"
 
-# Upload a second and third active single product for multi-item custom bundle testing.
+# Upload a second active product for multi-sheet custom bundle testing.
 http_request POST "/admin/shop/products" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}" \
-  -F "title=Planche Oasis Tozeur" \
-  -F "category=tunisie" \
+  -F "title=Chat Barista" \
+  -F "category=cafe_chill" \
   -F "format=A4" \
   -F "price_dt=10" \
   -F "files=@${TMP_PNG_1_CURL};type=image/png"
 assert_status "Second active shop product upload returns 303" "303"
 
-http_request POST "/admin/shop/products" \
-  -H "Origin: ${TEST_BASE_URL}" \
-  -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}" \
-  -F "title=Planche Medina Kairouan" \
-  -F "category=tunisie" \
-  -F "format=A4" \
-  -F "price_dt=10" \
-  -F "files=@${TMP_PNG_1_CURL};type=image/png"
-assert_status "Third active shop product upload returns 303" "303"
-
-# Extract PACK_ID, IMG_1_ID, IMG_2_ID, and SECOND_PROD_ID from /admin.
+# Extract PACK_ID, IMG_1_ID, and IMG_2_ID from /admin.
 http_request GET "/admin" \
   -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}"
 assert_status "GET /admin lists multi-image pack (200)" "200"
@@ -150,32 +145,10 @@ PACK_ID="$(
     }
   ' "${RESP_BODY_FILE}"
 )"
-SECOND_PROD_ID="$(
-  awk '
-    /Planche Oasis Tozeur/ { found=1 }
-    found && match($0, /\/boutique\/[0-9a-f-]{36}/) {
-      s = substr($0, RSTART, RLENGTH)
-      sub(/^\/boutique\//, "", s)
-      print s
-      exit
-    }
-  ' "${RESP_BODY_FILE}"
-)"
-THIRD_PROD_ID="$(
-  awk '
-    /Planche Medina Kairouan/ { found=1 }
-    found && match($0, /\/boutique\/[0-9a-f-]{36}/) {
-      s = substr($0, RSTART, RLENGTH)
-      sub(/^\/boutique\//, "", s)
-      print s
-      exit
-    }
-  ' "${RESP_BODY_FILE}"
-)"
-if [[ -n "${PACK_ID}" && -n "${SECOND_PROD_ID}" ]]; then
-  pass "Extracted pack UUID (${PACK_ID}) and 2nd product UUID (${SECOND_PROD_ID})"
+if [[ -n "${PACK_ID}" ]]; then
+  pass "Extracted pack UUID (${PACK_ID})"
 else
-  fail "Extracted pack and 2nd product UUIDs" "pack='${PACK_ID:-}' second='${SECOND_PROD_ID:-}'"
+  fail "Extracted pack UUID" "pack UUID not found in /admin"
 fi
 
 PACK_IMGS="$(grep -Eo "/boutique/images/${PACK_ID}\?img=[0-9a-fA-F-]{36}" "${RESP_BODY_FILE}" | sed -E 's/^.*\?img=//' | awk '!seen[$0]++')"
@@ -209,13 +182,21 @@ assert_status "GET /boutique/[pack]?img=[img2] returns 200" "200"
 assert_body_contains "Product gallery renders thumbnail 1 link" "?img=${IMG_1_ID}"
 assert_body_contains "Product gallery renders thumbnail 2 link" "?img=${IMG_2_ID}"
 
-# 4. set_cover promotes img2 to default cover; delete removes img1; deleting last refused (409).
+# 4. set_cover promotes img2, update_meta names img2, delete removes img1, cannot delete last.
 http_request POST "/admin/shop/products/${PACK_ID}/images/${IMG_2_ID}" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}" \
   -d "action=set_cover"
 assert_status "POST set_cover on img2 returns 303" "303"
 assert_header_contains "set_cover redirects with shop_image_updated" "location" "/admin?notice=shop_image_updated"
+
+http_request POST "/admin/shop/products/${PACK_ID}/images/${IMG_2_ID}" \
+  -H "Origin: ${TEST_BASE_URL}" \
+  -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}" \
+  --data-urlencode "action=update_meta" \
+  --data-urlencode "title=Porte Sidi Bou" \
+  -d "universe=velours"
+assert_status "POST update_meta names individual sheet Porte Sidi Bou (303)" "303"
 
 http_request GET "/boutique/images/${PACK_ID}"
 assert_status "Default cover proxy returns 200 after set_cover" "200"
@@ -248,7 +229,7 @@ http_request POST "/admin/shop/products/${PACK_ID}/images" \
 assert_status "Adding extra image to existing pack returns 303" "303"
 assert_header_contains "Add images redirects with shop_images_added" "location" "/admin?notice=shop_images_added"
 
-# 5. Custom bundle composer GET/POST /boutique/pack-sur-mesure.
+# 5. Build-Your-Own-Pack configurator GET/POST /boutique/pack-sur-mesure.
 fetch_bundle_csrf() {
   http_request GET "/boutique/pack-sur-mesure"
   BUNDLE_CSRF_COOKIE="$(extract_cookie "athar_shop_csrf")"
@@ -257,80 +238,121 @@ fetch_bundle_csrf() {
 
 fetch_bundle_csrf
 assert_status "GET /boutique/pack-sur-mesure returns 200" "200"
-assert_header_contains "Custom bundle page sets CSP script-src 'none'" "content-security-policy" "script-src 'none'"
+assert_header_contains "Custom bundle page sets strict CSP script-src 'self'" "content-security-policy" "script-src 'self'"
 assert_header_contains "Custom bundle page sets X-Frame-Options: DENY" "x-frame-options" "DENY"
-assert_body_contains "Custom bundle page shows tiered discount pills" "-10 %"
-assert_body_contains "Custom bundle page renders active product input" "name=\"qty_${PACK_ID}\""
+assert_body_contains "Custom bundle page loads external bundle-builder.js" 'src="/shop/bundle-builder.js"'
+assert_body_contains "Custom bundle renders Pack Découverte (5 feuilles — 18 DT)" "Pack Découverte"
+assert_body_contains "Custom bundle renders Pack Duo (10 feuilles — 29 DT)" "Pack Duo"
+assert_body_contains "Custom bundle renders Pack Atelier (15 feuilles — 45 DT)" "Pack Atelier"
+assert_body_contains "Custom bundle renders universe filter Velours" "Velours"
+assert_body_contains "Custom bundle renders universe filter Café & Chill" "Café &amp; Chill"
+assert_body_contains "Custom bundle renders universe filter Cozy" "Cozy"
+assert_body_contains "Custom bundle renders universe filter Éducatif" "Éducatif"
+assert_body_contains "Custom bundle displays individual sheet title Porte Sidi Bou" "Porte Sidi Bou"
+assert_body_contains "Custom bundle renders sheet input for Porte Sidi Bou" "name=\"sheet_${IMG_2_ID}\""
+
+SECOND_SHEET_ID="$(grep -Eo 'name="sheet_[0-9a-fA-F-]{36}"' "${RESP_BODY_FILE}" | sed -E 's/^name="sheet_([^"]+)"$/\1/' | grep -v "^${IMG_2_ID}$" | head -n 1)"
+if [[ -n "${SECOND_SHEET_ID}" ]]; then
+  pass "Extracted second individual sheet UUID (${SECOND_SHEET_ID})"
+else
+  fail "Extracted second individual sheet UUID" "no second sheet_<uuid> input found"
+fi
 
 # 5a. CSRF & honeypot guards on POST /boutique/pack-sur-mesure.
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: https://evil.example" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
-  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&qty_${PACK_ID}=2&customer_name=Test&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=5&customer_name=Test&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
 assert_status "POST /boutique/pack-sur-mesure cross-site refused (403)" "403"
 
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
-  -d "csrf_token=&website=&bundle_format=A4&qty_${PACK_ID}=2&customer_name=Test&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+  -d "csrf_token=&website=&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=5&customer_name=Test&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
 assert_status "POST /boutique/pack-sur-mesure missing CSRF refused (403)" "403"
 
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
-  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=https://spam.example&bundle_format=A4&qty_${PACK_ID}=2&customer_name=Test&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=https://spam.example&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=5&customer_name=Test&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
 assert_status "POST /boutique/pack-sur-mesure non-empty honeypot refused (403)" "403"
 
-# 5b. Reject < 2 sheets and > 12 sheets (5 + 5 + 3 = 13 sheets -> 400).
+# 5b. Reject incomplete tier (3 sheets for Pack 5) and overflow (16 sheets for Pack 15).
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
-  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&qty_${PACK_ID}=1&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
-assert_status "Custom bundle with < 2 sheets rejected (400)" "400"
+  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=3&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+assert_status "Incomplete Pack 5 (3/5 sheets) rejected (400)" "400"
 
 fetch_bundle_csrf
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
-  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&qty_${PACK_ID}=5&qty_${SECOND_PROD_ID}=5&qty_${THIRD_PROD_ID}=3&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
-assert_status "Custom bundle with > 12 sheets (13 total) rejected (400)" "400"
+  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&pack_size=15&sheet_${IMG_2_ID}=10&sheet_${SECOND_SHEET_ID}=6&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+assert_status "Overflow Pack 15 (16/15 sheets) rejected (400)" "400"
 
-# 5c. Valid 4-sheet custom bundle (2 x 20 DT + 2 x 10 DT = 60 DT subtotal, -10% = 54 DT total).
+# 5c. Valid Pack Découverte (5 sheets -> 18 DT + 8 DT shipping = 26 DT).
 fetch_bundle_csrf
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
   --data-urlencode "csrf_token=${BUNDLE_CSRF_TOKEN}" \
-  -d "website=&bundle_format=A4&qty_${PACK_ID}=2&qty_${SECOND_PROD_ID}=2" \
+  -d "website=&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=3&sheet_${SECOND_SHEET_ID}=2" \
   --data-urlencode "customer_name=Salma Ben Salah" \
   --data-urlencode "customer_phone=22 666 777" \
   --data-urlencode "governorate=Sousse" \
   --data-urlencode "address=25 Boulevard Corniche" \
   --data-urlencode "notes=Livraison apres 14h"
-assert_status "Valid 4-sheet custom bundle order returns 303" "303"
-assert_header_contains "Custom bundle redirects to ?ordered=1&ref=ATH-" "location" "?ordered=1&ref=ATH-"
+assert_status "Valid Pack 5 custom bundle order returns 303" "303"
+assert_header_contains "Pack 5 redirects to ?ordered=1&ref=ATH-" "location" "?ordered=1&ref=ATH-"
 
 BUNDLE_REF="$(
   awk 'BEGIN{IGNORECASE=1} /^location:/ { sub(/\r$/, ""); print $2; exit }' "${RESP_HEADERS_FILE}" \
     | sed -E 's|^.*\?ordered=1&ref=(ATH-[A-Z0-9]{6})$|\1|'
 )"
 if [[ "${BUNDLE_REF}" =~ ^ATH-[A-Z0-9]{6}$ ]]; then
-  pass "Extracted valid custom bundle reference (${BUNDLE_REF})"
+  pass "Extracted valid Pack 5 reference (${BUNDLE_REF})"
 else
-  fail "Extracted valid custom bundle reference" "got '${BUNDLE_REF:-}'"
+  fail "Extracted valid Pack 5 reference" "got '${BUNDLE_REF:-}'"
 fi
 
 http_request GET "/boutique/pack-sur-mesure?ordered=1&ref=${BUNDLE_REF}"
-assert_status "Custom bundle confirmation page returns 200" "200"
-assert_body_contains "Confirmation page shows bundle reference" "${BUNDLE_REF}"
+assert_status "Pack 5 confirmation page returns 200" "200"
+assert_body_contains "Pack 5 confirmation shows reference" "${BUNDLE_REF}"
+assert_body_contains "Pack 5 confirmation shows 18 DT subtotal" "18 DT"
+assert_body_contains "Pack 5 confirmation shows 8 DT shipping" "8 DT"
+assert_body_contains "Pack 5 confirmation shows 26 DT total" "26 DT"
 
-# 6. Admin displays custom bundle with discount & WhatsApp link; transitions status.
+# 5d. Valid Pack Atelier (15 sheets -> 45 DT + GRATUITE shipping = 45 DT).
+fetch_bundle_csrf
+http_request POST "/boutique/pack-sur-mesure" \
+  -H "Origin: ${TEST_BASE_URL}" \
+  -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
+  --data-urlencode "csrf_token=${BUNDLE_CSRF_TOKEN}" \
+  -d "website=&bundle_format=A4&pack_size=15&sheet_${IMG_2_ID}=8&sheet_${SECOND_SHEET_ID}=7" \
+  --data-urlencode "customer_name=Karim Gharbi" \
+  --data-urlencode "customer_phone=22 777 888" \
+  --data-urlencode "governorate=Tunis" \
+  --data-urlencode "address=12 Rue du Lac"
+assert_status "Valid Pack 15 custom bundle order returns 303" "303"
+
+BUNDLE_15_REF="$(
+  awk 'BEGIN{IGNORECASE=1} /^location:/ { sub(/\r$/, ""); print $2; exit }' "${RESP_HEADERS_FILE}" \
+    | sed -E 's|^.*\?ordered=1&ref=(ATH-[A-Z0-9]{6})$|\1|'
+)"
+http_request GET "/boutique/pack-sur-mesure?ordered=1&ref=${BUNDLE_15_REF}"
+assert_status "Pack 15 confirmation page returns 200" "200"
+assert_body_contains "Pack 15 confirmation shows GRATUITE shipping" "GRATUITE"
+assert_body_contains "Pack 15 confirmation shows 45 DT total" "45 DT"
+
+# 6. Admin displays custom bundle with tier, sheets & WhatsApp link; transitions status.
 http_request GET "/admin" \
   -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}"
 assert_status "GET /admin displays custom bundle section (200)" "200"
 assert_body_contains "Admin renders Packs sur mesure (COD) heading" "Packs sur mesure (COD)"
-assert_body_contains "Admin displays bundle reference" "${BUNDLE_REF}"
-assert_body_contains "Admin displays 54 DT discounted total (60 DT - 10%)" "54 DT"
+assert_body_contains "Admin displays Pack 5 reference" "${BUNDLE_REF}"
+assert_body_contains "Admin displays 26 DT total for Pack 5" "26 DT"
+assert_body_contains "Admin displays 45 DT total for Pack 15" "45 DT"
 assert_body_contains "Admin displays WhatsApp confirm link for bundle" "https://wa.me/21622666777?text="
 
 BUNDLE_ID="$(

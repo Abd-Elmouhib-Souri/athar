@@ -1,5 +1,5 @@
 // Server-rendered mobile-first HTML for the public Athar online shop
-// (/boutique, /boutique/[productId], /boutique/pack-sur-mesure): zero client JS,
+// (/boutique, /boutique/[productId], /boutique/pack-sur-mesure):
 // "Athar — Éditorial Épuré" light palette (#EFECE6, #FAFAF9, #12161A, #C6922C, #E2583E).
 
 import {
@@ -15,20 +15,25 @@ import {
   buildShopDmWhatsAppUrl,
   buildShopInstagramUrl,
   BUNDLE_FORMATS,
+  BUNDLE_UNIVERSES,
+  CUSTOM_BUNDLE_TIERS,
+  DEFAULT_CUSTOM_PACK_SIZE,
   DEFAULT_SHIPPING_MILLIMES,
   formatMillimes,
   formatShippingLabel,
   FREE_SHIPPING_THRESHOLD_MILLIMES,
-  MAX_BUNDLE_ITEM_QTY,
-  MAX_BUNDLE_ITEMS,
-  MIN_BUNDLE_ITEMS,
+  getCustomBundleTierBySize,
+  getCustomBundleTierLabel,
   SHOP_CATEGORIES,
   SHOP_CATEGORY_LABELS,
   TUNISIA_GOVERNORATES,
+  UNIFIED_SHIPPING_RULE_COPY,
 } from "@/lib/shop";
 
 export type ShopProductImage = {
   id: string;
+  title?: string;
+  universe?: string;
   storage_path?: string;
   mime_type?: string;
   position: number;
@@ -51,8 +56,20 @@ export type ShopProduct = {
   created_at: string;
 };
 
+export type ShopSheet = {
+  image_id: string;
+  product_id: string;
+  product_title: string;
+  position: number;
+  title: string;
+  universe: string;
+};
+
 export type ConfirmedOrderSummary = {
   reference: string;
+  tier_code?: string;
+  item_count?: number;
+  bundle_format?: string;
   subtotal_millimes: number;
   discount_millimes: number;
   shipping_millimes: number;
@@ -70,6 +87,7 @@ export type CodOrderFormValues = {
 
 export type CustomBundleFormValues = {
   bundle_format?: string;
+  pack_size?: number;
   quantities?: Record<string, number>;
   customer_name?: string;
   customer_phone?: string;
@@ -79,12 +97,12 @@ export type CustomBundleFormValues = {
 };
 
 const SHOP_CSS = `
-main.shop-main{max-width:1080px;margin:0 auto}
+main.shop-main{max-width:1100px;margin:0 auto}
 main.shop-main.detail{max-width:1020px}
 .catalog-hero{
   text-align:center;
   margin:6px auto 24px;
-  max-width:680px;
+  max-width:700px;
 }
 .catalog-hero h1{
   margin:0 0 8px;
@@ -130,7 +148,7 @@ main.shop-main.detail{max-width:1020px}
   gap:8px;
   margin:0 0 26px;
 }
-.pill{
+.pill,.univ-pill{
   display:inline-flex;
   align-items:center;
   padding:8px 16px;
@@ -138,13 +156,15 @@ main.shop-main.detail{max-width:1020px}
   font-size:0.86rem;
   font-weight:600;
   text-decoration:none;
+  cursor:pointer;
+  font-family:var(--font-sans);
   color:var(--athar-ink);
   background:var(--athar-surface-pure);
   border:1px solid var(--athar-border);
   transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease;
 }
-.pill:hover{border-color:var(--athar-ink)}
-.pill.active{
+.pill:hover,.univ-pill:hover{border-color:var(--athar-ink)}
+.pill.active,.univ-pill.active{
   color:#FFFFFF;
   background:var(--athar-ink);
   border-color:var(--athar-ink);
@@ -238,7 +258,6 @@ main.shop-main.detail{max-width:1020px}
   font-weight:800;
   color:var(--athar-terracotta);
 }
-.price.compact{font-size:1rem}
 .btn-details{
   display:block;
   width:100%;
@@ -381,7 +400,7 @@ main.shop-main.detail{max-width:1020px}
 }
 .shipping-hint{margin:0 0 16px;font-size:0.86rem;color:var(--athar-muted)}
 .recap-box{
-  margin:0 0 18px;
+  margin:0 0 16px;
   padding:13px 15px;
   border-radius:12px;
   border:1px solid var(--athar-border);
@@ -391,6 +410,7 @@ main.shop-main.detail{max-width:1020px}
   font-size:0.9rem;
 }
 .recap-row{display:flex;justify-content:space-between;gap:12px}
+.recap-row .is-free{color:var(--athar-ok)}
 .recap-row.total{
   padding-top:7px;
   margin-top:3px;
@@ -423,8 +443,8 @@ label{
   margin:0 0 5px;
 }
 .dm-box{
-  margin-top:18px;
-  padding-top:16px;
+  margin-top:16px;
+  padding-top:15px;
   border-top:1px solid var(--athar-border);
 }
 .dm-title{margin:0;font-size:0.85rem;color:var(--athar-muted)}
@@ -447,6 +467,11 @@ label{
   border-color:var(--athar-err-border);
   background:var(--athar-err-bg);
 }
+.notice.warn{
+  color:#8C5A08;
+  border-color:#F0D399;
+  background:#FFF9EB;
+}
 .summary-list{
   margin:10px 0 0;
   padding:11px 14px;
@@ -467,78 +492,443 @@ label{
   font-weight:800;
   color:var(--athar-ok);
 }
-.bundle-hero{margin:0 0 16px}
-.bundle-hero h1{
+
+/* Custom Build-Your-Own-Pack 3-step Configurator */
+.byop-hero{margin:0 0 20px}
+.byop-hero h1{
   margin:0 0 6px;
   font-family:var(--font-serif);
-  font-size:1.85rem;
+  font-size:1.95rem;
   color:var(--athar-ink);
+  line-height:1.18;
 }
-.bundle-hero p{margin:0;color:var(--athar-muted);font-size:0.95rem}
-.tier-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
-.tier-pill{
-  padding:6px 13px;
-  border-radius:999px;
-  font-size:0.82rem;
-  font-weight:600;
-  background:var(--athar-surface);
-  border:1px solid var(--athar-border);
-  color:var(--athar-ink);
-}
-.bundle-layout{
+.byop-hero p{margin:0 0 10px;color:var(--athar-muted);font-size:0.95rem;max-width:680px}
+.byop-layout{
   display:grid;
-  grid-template-columns:minmax(0,1.45fr) minmax(290px,1fr);
-  gap:22px;
+  grid-template-columns:minmax(0,1.52fr) minmax(310px,1fr);
+  gap:24px;
   align-items:start;
 }
-@media (max-width:900px){
-  .bundle-layout{grid-template-columns:1fr}
+@media (max-width:940px){
+  .byop-layout{grid-template-columns:1fr;padding-bottom:84px}
 }
-.bundle-sticky{
-  position:sticky;
-  top:78px;
+.byop-main{display:grid;gap:20px}
+.step-kicker{
+  display:inline-block;
+  margin:0 0 4px;
+  font-size:0.74rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:0.08em;
+  color:var(--athar-gold);
 }
-@media (max-width:900px){
-  .bundle-sticky{position:static}
+.step-heading{
+  margin:0 0 6px;
+  font-family:var(--font-serif);
+  font-size:1.25rem;
+  color:var(--athar-ink);
 }
-.bundle-grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(185px,1fr));
-  gap:14px;
-  margin:14px 0 0;
+.step-sub{margin:0 0 14px;font-size:0.88rem;color:var(--athar-muted)}
+.format-bar{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-end;
+  gap:12px;
+  margin:0 0 16px;
 }
-.bundle-item{
-  padding:12px;
-  border-radius:14px;
+.format-select-wrap{width:190px;max-width:100%}
+.paper-chip{
+  display:inline-flex;
+  align-items:center;
+  padding:9px 13px;
+  border-radius:11px;
+  font-size:0.84rem;
+  font-weight:600;
+  color:var(--athar-ink);
+  background:#F6F3ED;
   border:1px solid var(--athar-border);
+}
+.tier-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+}
+@media (max-width:640px){
+  .tier-grid{grid-template-columns:1fr;gap:10px}
+}
+.tier-card{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:15px 14px;
+  border-radius:14px;
+  border:2px solid var(--athar-border);
   background:var(--athar-surface-pure);
+  cursor:pointer;
+  margin:0;
+  transition:border-color 0.15s ease,box-shadow 0.15s ease,background 0.15s ease;
+}
+.tier-card:hover{border-color:var(--athar-gold)}
+.tier-card.is-selected{
+  border-color:var(--athar-ink);
+  background:#FCFBF8;
+  box-shadow:0 8px 22px rgba(18,22,26,0.08);
+}
+.tier-radio{
+  position:absolute;
+  opacity:0;
+  width:1px;
+  height:1px;
+  pointer-events:none;
+}
+.tier-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  min-height:22px;
+}
+.tier-name{
+  font-family:var(--font-serif);
+  font-size:1.05rem;
+  font-weight:700;
+  color:var(--athar-ink);
+}
+.tier-badge{
+  display:inline-block;
+  padding:2px 9px;
+  border-radius:999px;
+  font-size:0.7rem;
+  font-weight:700;
+  white-space:nowrap;
+}
+.tier-badge.gold{color:#FFFFFF;background:var(--athar-gold)}
+.tier-badge.free{color:#FFFFFF;background:var(--athar-ok)}
+.tier-count{font-size:0.86rem;font-weight:600;color:var(--athar-muted)}
+.tier-price{
+  margin-top:4px;
+  font-size:1.35rem;
+  font-weight:800;
+  color:var(--athar-terracotta);
+  line-height:1.15;
+}
+.tier-ship{font-size:0.78rem;color:var(--athar-muted);font-weight:500}
+.tier-ship.free{color:var(--athar-ok);font-weight:700}
+
+.univ-bar{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:0 0 16px;
+}
+.sheet-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:14px;
+}
+@media (max-width:680px){
+  .sheet-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+}
+.sheet-card{
   display:flex;
   flex-direction:column;
   gap:8px;
+  padding:11px;
+  border-radius:14px;
+  border:1.5px solid var(--athar-border);
+  background:var(--athar-surface-pure);
+  transition:border-color 0.15s ease,box-shadow 0.15s ease;
 }
-.bundle-item img{
+.sheet-card.is-picked{
+  border-color:var(--athar-gold);
+  box-shadow:0 6px 18px rgba(198,146,44,0.14);
+}
+.sheet-media{
+  position:relative;
+  border-radius:10px;
+  overflow:hidden;
+  background:#FFFFFF;
+  border:1px solid var(--athar-border);
+}
+.sheet-media img{
+  display:block;
   width:100%;
   aspect-ratio:3/4;
   object-fit:contain;
-  border-radius:9px;
-  background:#FFFFFF;
-  border:1px solid var(--athar-border);
   padding:6px;
 }
-.bundle-item-meta{
-  display:flex;
-  align-items:baseline;
-  justify-content:space-between;
-  gap:6px;
+.sheet-picked-badge{
+  position:absolute;
+  top:7px;
+  right:7px;
+  padding:3px 9px;
+  border-radius:999px;
+  font-size:0.76rem;
+  font-weight:800;
+  color:#FFFFFF;
+  background:var(--athar-ink);
 }
-.step-heading{
-  margin:14px 0 4px;
+.sheet-title{
+  margin:0;
   font-family:var(--font-serif);
-  font-size:1.15rem;
+  font-size:0.95rem;
+  font-weight:700;
+  color:var(--athar-ink);
+  line-height:1.25;
+  flex:1;
+}
+.stepper{
+  display:grid;
+  grid-template-columns:40px 1fr 40px;
+  align-items:center;
+  gap:6px;
+  margin-top:2px;
+}
+.step-btn{
+  height:40px;
+  border-radius:10px;
+  border:1px solid var(--athar-border-strong);
+  background:var(--athar-surface);
+  color:var(--athar-ink);
+  font-size:1.25rem;
+  font-weight:700;
+  line-height:1;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  transition:background 0.14s ease,border-color 0.14s ease,color 0.14s ease;
+}
+.step-btn:hover:not(:disabled){
+  background:var(--athar-ink);
+  border-color:var(--athar-ink);
+  color:#FFFFFF;
+}
+.step-btn:disabled{
+  opacity:0.38;
+  cursor:not-allowed;
+}
+.step-btn.plus{
+  background:var(--athar-ink);
+  border-color:var(--athar-ink);
+  color:#FFFFFF;
+}
+.step-btn.plus:hover{
+  background:var(--athar-terracotta);
+  border-color:var(--athar-terracotta);
+}
+.step-btn.plus.at-limit{
+  background:#E7E2D9;
+  border-color:#D6CFC5;
+  color:var(--athar-muted);
+}
+.step-count{
+  text-align:center;
+  font-size:0.95rem;
+  font-weight:800;
   color:var(--athar-ink);
 }
-.step-sub{margin:0 0 10px;font-size:0.88rem;color:var(--athar-muted)}
-.format-field{max-width:240px}
+.bundle-sticky{
+  position:sticky;
+  top:76px;
+}
+@media (max-width:940px){
+  .bundle-sticky{position:static}
+}
+.progress-box{
+  margin:0 0 14px;
+  padding:12px 14px;
+  border-radius:12px;
+  border:1px solid var(--athar-border);
+  background:var(--athar-surface-pure);
+}
+.progress-label{
+  margin:0 0 8px;
+  font-size:0.86rem;
+  font-weight:700;
+  color:var(--athar-ink);
+}
+.pack-progress{
+  display:block;
+  width:100%;
+  height:9px;
+  border:0;
+  border-radius:999px;
+  overflow:hidden;
+  background:#E6E1D8;
+  appearance:none;
+  -webkit-appearance:none;
+}
+.pack-progress::-webkit-progress-bar{background:#E6E1D8;border-radius:999px}
+.pack-progress::-webkit-progress-value{background:var(--athar-terracotta);border-radius:999px}
+.pack-progress::-moz-progress-bar{background:var(--athar-terracotta);border-radius:999px}
+.pack-progress.is-complete::-webkit-progress-value{background:var(--athar-ok)}
+.pack-progress.is-complete::-moz-progress-bar{background:var(--athar-ok)}
+.pack-progress.is-over::-webkit-progress-value{background:var(--athar-err)}
+.pack-progress.is-over::-moz-progress-bar{background:var(--athar-err)}
+
+.selected-box{
+  margin:0 0 14px;
+  padding:12px 14px;
+  border-radius:12px;
+  border:1px solid var(--athar-border);
+  background:var(--athar-surface-pure);
+}
+.selected-head{
+  margin:0 0 8px;
+  font-size:0.82rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:0.06em;
+  color:var(--athar-muted);
+}
+.selected-empty{margin:0;font-size:0.86rem;color:var(--athar-muted)}
+.selected-list{
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:grid;
+  gap:6px;
+  max-height:190px;
+  overflow-y:auto;
+}
+.sel-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:6px 8px;
+  border-radius:9px;
+  background:#F6F3ED;
+  font-size:0.86rem;
+}
+.sel-title{min-width:0;color:var(--athar-ink);word-break:break-word}
+.sel-qty{color:var(--athar-terracotta)}
+.sel-remove{
+  flex:none;
+  width:26px;
+  height:26px;
+  border-radius:999px;
+  border:1px solid var(--athar-border-strong);
+  background:var(--athar-surface-pure);
+  color:var(--athar-muted);
+  font-size:1rem;
+  font-weight:700;
+  line-height:1;
+  cursor:pointer;
+}
+.sel-remove:hover{
+  color:var(--athar-err);
+  border-color:var(--athar-err);
+}
+.btn.primary:disabled{
+  background:#CFC9BE;
+  border-color:#CFC9BE;
+  color:#5C6268;
+  cursor:not-allowed;
+  transform:none;
+}
+
+/* Mobile fixed bottom progress bar */
+.mobile-sticky-bar{
+  display:none;
+}
+@media (max-width:940px){
+  .mobile-sticky-bar{
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    z-index:40;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:10px 14px;
+    background:var(--athar-surface);
+    border-top:1px solid var(--athar-border);
+    box-shadow:0 -8px 24px rgba(18,22,26,0.1);
+  }
+  .mobile-bar-meta{flex:1;min-width:0}
+  .mobile-bar-top{
+    display:flex;
+    justify-content:space-between;
+    gap:8px;
+    font-size:0.8rem;
+    font-weight:700;
+    margin-bottom:5px;
+    color:var(--athar-ink);
+  }
+  .mobile-bar-btn{
+    flex:none;
+    padding:9px 14px;
+    border-radius:10px;
+    font-size:0.84rem;
+    font-weight:700;
+    text-decoration:none;
+    color:#FFFFFF;
+    background:var(--athar-terracotta);
+  }
+}
+
+/* Non-blocking smart upsell toast */
+.upsell-toast{
+  position:fixed;
+  left:50%;
+  bottom:22px;
+  transform:translateX(-50%);
+  z-index:50;
+  width:min(540px,calc(100vw - 28px));
+  padding:14px 16px;
+  border-radius:14px;
+  background:var(--athar-ink);
+  color:#FAFAF9;
+  border:1px solid var(--athar-gold);
+  box-shadow:0 16px 36px rgba(18,22,26,0.28);
+}
+@media (max-width:940px){
+  .upsell-toast{bottom:78px}
+}
+.upsell-toast-head{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+}
+.upsell-toast-text{margin:0;font-size:0.88rem;line-height:1.45}
+.upsell-close{
+  flex:none;
+  width:28px;
+  height:28px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,0.22);
+  background:transparent;
+  color:#E5E7EB;
+  font-size:1.1rem;
+  cursor:pointer;
+}
+.upsell-toast-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:10px;
+}
+.toast-upgrade-btn,.toast-wa-btn{
+  display:inline-flex;
+  align-items:center;
+  padding:8px 14px;
+  border-radius:10px;
+  font-size:0.84rem;
+  font-weight:700;
+  cursor:pointer;
+  text-decoration:none;
+  border:0;
+  font-family:var(--font-sans);
+}
+.toast-upgrade-btn{color:#FFFFFF;background:var(--athar-terracotta)}
+.toast-upgrade-btn:hover{background:var(--athar-terracotta-hover)}
+.toast-wa-btn{color:#FFFFFF;background:var(--athar-wa)}
 .empty{text-align:center;padding:40px 24px}
 .empty h1,.empty h2{
   margin:0 0 8px;
@@ -546,14 +936,26 @@ label{
   color:var(--athar-ink);
 }
 .empty-actions{margin-top:16px}
+.empty-filter{
+  margin:10px 0 0;
+  padding:20px;
+  border-radius:12px;
+  text-align:center;
+  border:1px dashed var(--athar-border-strong);
+  color:var(--athar-muted);
+  font-size:0.9rem;
+}
 `;
 
 function layout(
   title: string,
   body: string,
-  opts: { detail?: boolean; activeNav?: PublicNavTab } = {},
+  opts: { detail?: boolean; activeNav?: PublicNavTab; scriptSrc?: string } = {},
 ): string {
   const nav = renderPublicNav({ active: opts.activeNav ?? "boutique" });
+  const scriptTag = opts.scriptSrc
+    ? `\n<script src="${escapeHtml(opts.scriptSrc)}" defer></script>`
+    : "";
   return `<!DOCTYPE html>
 <html lang="fr" dir="ltr">
 <head>
@@ -570,7 +972,7 @@ ${nav}
 ${body}
 </main>
 </div>
-${renderPublicFooter()}
+${renderPublicFooter()}${scriptTag}
 </body>
 </html>`;
 }
@@ -609,11 +1011,16 @@ ${promoBadge}
 
 function renderConfirmedSummary(summary: ConfirmedOrderSummary | undefined): string {
   if (!summary) return "";
+  const tierRow =
+    summary.tier_code && summary.tier_code !== "legacy"
+      ? `<div class="summary-row"><span>Palier</span><strong>${escapeHtml(getCustomBundleTierLabel(summary.tier_code))}</strong></div>`
+      : "";
   const discountRow =
     summary.discount_millimes > 0
       ? `<div class="summary-row"><span>Remise</span><strong dir="ltr">-${escapeHtml(formatMillimes(summary.discount_millimes))}</strong></div>`
       : "";
   return `<div class="summary-list">
+${tierRow}
 <div class="summary-row"><span>Sous-total</span><strong dir="ltr">${escapeHtml(formatMillimes(summary.subtotal_millimes))}</strong></div>
 ${discountRow}
 <div class="summary-row"><span>Livraison</span><strong dir="ltr">${escapeHtml(formatShippingLabel(summary.shipping_millimes))}</strong></div>
@@ -646,14 +1053,14 @@ ${activeCategory ? `<p class="empty-actions"><a class="btn secondary" href="/bou
     `<section class="catalog-hero">
 <h1><span class="hero-title-desktop">Nos Packs de Coloriage</span><span class="hero-title-mobile" aria-hidden="true">Boutique</span></h1>
 <p class="catalog-sub">5 planches A4 par pack sur papier épais 160g</p>
-<div class="offers-pill">Livraison 8 DT partout en Tunisie · GRATUITE dès 2 packs ou dès 42 DT · -10 % dès 3 packs</div>
+<div class="offers-pill">Livraison 8 DT partout en Tunisie · Gratuite dès 44 DT (2 packs ou Pack 15 feuilles)</div>
 </section>
 <nav class="filters" aria-label="Filtrer par catégorie">${filterPills}</nav>
 ${content}
 <section class="bundle-banner">
 <div>
 <h2>Composer mon pack sur mesure</h2>
-<p>Choisissez entre ${MIN_BUNDLE_ITEMS} et ${MAX_BUNDLE_ITEMS} planches : -10 % dès 3 planches, -15 % dès 5 planches.</p>
+<p>Choisissez vos illustrations feuille par feuille : Pack 5 (18 DT), Pack 10 (29 DT) ou Pack 15 (45 DT · livraison offerte).</p>
 </div>
 <a class="btn primary" href="/boutique/pack-sur-mesure">Composer mon pack sur mesure</a>
 </section>`,
@@ -764,7 +1171,7 @@ ${igDmUrl ? `<a class="btn ig" href="${escapeHtml(igDmUrl)}" target="_blank" rel
 <tr><td>3+ packs</td><td>-10 % + Livraison GRATUITE</td></tr>
 </tbody>
 </table>`
-      : `<p class="shipping-hint">Livraison : 8 DT partout en Tunisie (GRATUITE dès 42 DT).</p>`;
+      : `<p class="shipping-hint">${escapeHtml(UNIFIED_SHIPPING_RULE_COPY)}.</p>`;
 
   const previewDiscountRow =
     previewDiscount > 0
@@ -850,19 +1257,35 @@ ${dmSection}
   );
 }
 
-/** Zero-JS custom bundle composer with sticky checkout summary on desktop. */
+/**
+ * 3-step "Build Your Own Pack" configurator (GET/POST /boutique/pack-sur-mesure).
+ * Uses progressive enhancement via /shop/bundle-builder.js (CSP script-src 'self').
+ */
 export function shopCustomBundleView(params: {
-  products: ShopProduct[];
+  sheets: ShopSheet[];
   csrfToken: string;
   values?: CustomBundleFormValues;
   error?: string;
   confirmedRef?: string;
   confirmedSummary?: ConfirmedOrderSummary;
+  whatsappDigits?: string | null;
 }): string {
-  const { products, csrfToken } = params;
+  const { sheets, csrfToken } = params;
   const v = params.values ?? {};
   const quantities = v.quantities ?? {};
   const selectedFormat = v.bundle_format || "A4";
+  const selectedPackSize =
+    getCustomBundleTierBySize(v.pack_size ?? DEFAULT_CUSTOM_PACK_SIZE)?.size ??
+    DEFAULT_CUSTOM_PACK_SIZE;
+  const activeTier =
+    getCustomBundleTierBySize(selectedPackSize) ?? CUSTOM_BUNDLE_TIERS[1];
+
+  const initialSelected = sheets
+    .filter((s) => (quantities[s.image_id] ?? 0) > 0)
+    .map((s) => ({ title: s.title, quantity: quantities[s.image_id] ?? 0 }));
+  const initialCount = initialSelected.reduce((acc, it) => acc + it.quantity, 0);
+  const initialRemaining = activeTier.size - initialCount;
+  const initialTotal = activeTier.priceMillimes + activeTier.shippingMillimes;
 
   const confirmedBanner = params.confirmedRef
     ? `<div class="notice ok">
@@ -877,7 +1300,7 @@ ${renderConfirmedSummary(params.confirmedSummary)}
     : "";
 
   const formatOptions = BUNDLE_FORMATS.map(
-    (f) => `<option value="${f}"${selectedFormat === f ? " selected" : ""}>${f}</option>`,
+    (f) => `<option value="${f}"${selectedFormat === f ? " selected" : ""}>Format ${f}</option>`,
   ).join("");
 
   const govOptions = [
@@ -888,65 +1311,149 @@ ${renderConfirmedSummary(params.confirmedSummary)}
     ),
   ].join("");
 
-  const waDmUrl = buildCustomBundleDmWhatsAppUrl();
+  const waDmUrl = buildCustomBundleDmWhatsAppUrl({
+    format: selectedFormat,
+    tier: activeTier,
+    items: initialSelected,
+  });
+
   const dmSection = waDmUrl
     ? `<div class="dm-box">
-<p class="dm-title">Vous préférez composer votre pack directement par message ?</p>
+<p class="dm-title">Vous préférez finaliser directement par message ?</p>
 <div class="dm-row">
-<a class="btn wa full" href="${escapeHtml(waDmUrl)}" target="_blank" rel="noopener noreferrer">Composer ce pack sur WhatsApp</a>
+<a id="bundle-wa-link" class="btn wa full" href="${escapeHtml(waDmUrl)}" target="_blank" rel="noopener noreferrer">Composer ce pack sur WhatsApp</a>
 </div>
 </div>`
     : "";
 
+  const tierCardsHtml = CUSTOM_BUNDLE_TIERS.map((tier) => {
+    const isSelected = tier.size === activeTier.size;
+    const badgeHtml = tier.badge
+      ? `<span class="tier-badge ${tier.shippingMillimes === 0 ? "free" : "gold"}">${escapeHtml(tier.badge)}</span>`
+      : "";
+    const shipClass = tier.shippingMillimes === 0 ? "tier-ship free" : "tier-ship";
+    return `<label class="tier-card${isSelected ? " is-selected" : ""}" data-tier-size="${tier.size}">
+<input class="tier-radio" type="radio" name="pack_size" value="${tier.size}"${isSelected ? " checked" : ""}>
+<span class="tier-top">
+<span class="tier-name">${escapeHtml(tier.name)}</span>
+${badgeHtml}
+</span>
+<span class="tier-count">${escapeHtml(tier.size)} feuilles</span>
+<span class="tier-price" dir="ltr">${escapeHtml(formatMillimes(tier.priceMillimes))}</span>
+<span class="${shipClass}">${escapeHtml(tier.shippingNote)}</span>
+</label>`;
+  }).join("");
+
+  const universeFiltersHtml = BUNDLE_UNIVERSES.map((u, idx) => {
+    const isAll = idx === 0;
+    return `<button type="button" class="univ-pill${isAll ? " active" : ""}" data-universe="${escapeHtml(u.key)}" aria-pressed="${isAll ? "true" : "false"}">${escapeHtml(u.label)}</button>`;
+  }).join("");
+
+  const initialProgressText =
+    initialRemaining > 0
+      ? `${initialCount} / ${activeTier.size} feuilles choisies — encore ${initialRemaining} ${initialRemaining > 1 ? "feuilles" : "feuille"} pour valider`
+      : initialRemaining === 0
+        ? `${activeTier.size} / ${activeTier.size} feuilles choisies — Pack complet, prêt à commander`
+        : `${initialCount} / ${activeTier.size} feuilles choisies — retirez ${Math.abs(initialRemaining)} ${Math.abs(initialRemaining) > 1 ? "feuilles" : "feuille"} en trop`;
+
   const body =
-    products.length === 0
+    sheets.length === 0
       ? `<section class="card empty">
-<h2>Aucun article disponible pour composer un pack</h2>
+<h2>Aucune illustration disponible pour le moment</h2>
 <p class="muted">Revenez très bientôt dès l'ajout de nouvelles planches dans la boutique.</p>
 </section>`
-      : `<form method="post" action="/boutique/pack-sur-mesure">
+      : `<div id="bundle-builder-root" data-wa-digits="${escapeHtml(params.whatsappDigits ?? "")}">
+<form method="post" action="/boutique/pack-sur-mesure">
 <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}">
 <div class="hp" aria-hidden="true">
 <label for="website">Site web</label>
 <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" value="">
 </div>
 
-<div class="bundle-layout">
+<div class="byop-layout">
+<div class="byop-main">
 <section class="card">
-<div class="field format-field">
-<label for="bundle_format">Format des planches</label>
+<span class="step-kicker">Étape 1</span>
+<h2 class="step-heading">Format et taille du pack</h2>
+<p class="step-sub">Choisissez votre format de papier et le nombre de feuilles. Le prix dépend uniquement du palier choisi.</p>
+
+<div class="format-bar">
+<div class="format-select-wrap">
+<label for="bundle_format">Format du papier</label>
 <select id="bundle_format" name="bundle_format" required>${formatOptions}</select>
 </div>
+<span class="paper-chip">Papier épais 160g</span>
+</div>
 
-<h2 class="step-heading">1. Choisissez vos planches (${MIN_BUNDLE_ITEMS} à ${MAX_BUNDLE_ITEMS} au total)</h2>
-<p class="step-sub">Indiquez la quantité souhaitée (0 à ${MAX_BUNDLE_ITEM_QTY}) pour chaque article.</p>
+<div class="tier-grid" role="radiogroup" aria-label="Taille du pack">
+${tierCardsHtml}
+</div>
 
-<div class="bundle-grid">
-${products
-  .map((p) => {
-    const qty = quantities[p.id] ?? 0;
-    const catLabel = SHOP_CATEGORY_LABELS[p.category] ?? p.category;
-    return `<article class="bundle-item">
-<img src="/boutique/images/${encodeURIComponent(p.id)}" alt="${escapeHtml(p.title)}" loading="lazy">
-<div><strong dir="auto">${escapeHtml(p.title)}</strong></div>
-<div class="bundle-item-meta"><span class="muted">${escapeHtml(catLabel)}</span><strong class="price compact" dir="ltr">${escapeHtml(formatMillimes(p.price_millimes))}</strong></div>
-<div>
-<label for="qty_${escapeHtml(p.id)}">Quantité (0–${MAX_BUNDLE_ITEM_QTY})</label>
-<input id="qty_${escapeHtml(p.id)}" name="qty_${escapeHtml(p.id)}" type="number" dir="ltr" inputmode="numeric" min="0" max="${MAX_BUNDLE_ITEM_QTY}" value="${escapeHtml(qty)}">
+<div id="tier-overflow-alert" class="notice warn"${initialRemaining >= 0 ? " hidden" : ""}>
+<span id="tier-overflow-text"></span>
+</div>
+</section>
+
+<section class="card">
+<span class="step-kicker">Étape 2</span>
+<h2 class="step-heading">Choisissez vos illustrations feuille par feuille</h2>
+<p class="step-sub">Composez librement votre sélection — vous pouvez prendre plusieurs exemplaires d'une même illustration (ex. ×2 pour colorier à deux).</p>
+
+<div class="univ-bar" role="group" aria-label="Filtrer par univers">
+${universeFiltersHtml}
+</div>
+
+<div class="sheet-grid">
+${sheets
+  .map((s) => {
+    const qty = quantities[s.image_id] ?? 0;
+    const imgUrl = `/boutique/images/${encodeURIComponent(s.product_id)}?img=${encodeURIComponent(s.image_id)}`;
+    return `<article class="sheet-card${qty > 0 ? " is-picked" : ""}" data-sheet-id="${escapeHtml(s.image_id)}" data-sheet-title="${escapeHtml(s.title)}" data-sheet-universe="${escapeHtml(s.universe)}">
+<div class="sheet-media">
+<img src="${imgUrl}" alt="${escapeHtml(s.title)}" loading="lazy">
+<span class="sheet-picked-badge" data-role="sheet-badge"${qty > 0 ? "" : " hidden"}>×${escapeHtml(qty)}</span>
+</div>
+<h3 class="sheet-title" dir="auto">${escapeHtml(s.title)}</h3>
+<input type="hidden" name="sheet_${escapeHtml(s.image_id)}" value="${escapeHtml(qty)}" data-role="sheet-qty">
+<div class="stepper">
+<button type="button" class="step-btn" data-action="minus" aria-label="Retirer un exemplaire de ${escapeHtml(s.title)}"${qty <= 0 ? " disabled" : ""}>−</button>
+<span class="step-count" data-role="sheet-count" dir="ltr">${escapeHtml(qty)}</span>
+<button type="button" class="step-btn plus" data-action="plus" aria-label="Ajouter un exemplaire de ${escapeHtml(s.title)}">+</button>
 </div>
 </article>`;
   })
   .join("")}
 </div>
+<p id="empty-filter-msg" class="empty-filter" hidden>Aucune illustration dans cet univers pour le moment. Sélectionnez « Tous » pour voir toute la galerie.</p>
 </section>
+</div>
 
-<aside class="card bundle-sticky">
-<h2 class="form-heading">2. Récapitulatif &amp; Livraison (COD)</h2>
+<aside class="card bundle-sticky" id="bundle-summary">
+<span class="step-kicker">Étape 3</span>
+<h2 class="form-heading">Votre pack &amp; livraison (COD)</h2>
+
+<div class="progress-box">
+<p id="bundle-progress-label" class="progress-label">${escapeHtml(initialProgressText)}</p>
+<progress id="bundle-progress" class="pack-progress" value="${escapeHtml(Math.min(initialCount, activeTier.size))}" max="${escapeHtml(activeTier.size)}"></progress>
+</div>
+
+<div class="selected-box">
+<p class="selected-head">Illustrations choisies</p>
+<p id="selected-items-empty" class="selected-empty"${initialSelected.length > 0 ? " hidden" : ""}>Aucune illustration sélectionnée pour le moment.</p>
+<ul id="selected-items-list" class="selected-list"${initialSelected.length === 0 ? " hidden" : ""}>
+${initialSelected
+  .map(
+    (it) =>
+      `<li class="sel-row"><span class="sel-title" dir="auto"><strong class="sel-qty">${escapeHtml(it.quantity)}× </strong>${escapeHtml(it.title)}</span></li>`,
+  )
+  .join("")}
+</ul>
+</div>
+
 <div class="recap-box">
-<div class="recap-row"><span>2 planches</span><strong>Tarif normal</strong></div>
-<div class="recap-row"><span>3–4 planches</span><strong>-10 %</strong></div>
-<div class="recap-row"><span>5–12 planches</span><strong>-15 %</strong></div>
-<div class="recap-row total"><span>Livraison</span><span>8 DT · Gratuite dès 42 DT</span></div>
+<div class="recap-row"><span id="summary-tier-label">${escapeHtml(activeTier.name)} (${escapeHtml(activeTier.size)} feuilles)</span><strong id="summary-subtotal" dir="ltr">${escapeHtml(formatMillimes(activeTier.priceMillimes))}</strong></div>
+<div class="recap-row"><span>Livraison</span><strong id="summary-shipping" class="${activeTier.shippingMillimes === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(activeTier.shippingMillimes === 0 ? "Gratuite (0 DT)" : formatMillimes(activeTier.shippingMillimes))}</strong></div>
+<div class="recap-row total"><span>Total à la livraison</span><span id="summary-total" dir="ltr">${escapeHtml(formatMillimes(initialTotal))}</span></div>
 </div>
 
 <div class="field">
@@ -970,29 +1477,44 @@ ${products
 <textarea id="notes" name="notes" dir="auto" maxlength="300" rows="2" placeholder="Précisions pour la préparation ou la livraison…">${escapeHtml(v.notes ?? "")}</textarea>
 </div>
 
-<button type="submit" class="btn primary full">Commander mon pack sur mesure (Paiement à la livraison)</button>
+<button id="bundle-submit-btn" type="submit" class="btn primary full">Commander mon pack sur mesure (Paiement à la livraison)</button>
 ${dmSection}
 </aside>
 </div>
-</form>`;
+</form>
+
+<div class="mobile-sticky-bar" aria-label="Progression du pack">
+<div class="mobile-bar-meta">
+<div class="mobile-bar-top">
+<span id="mobile-progress-label">${escapeHtml(initialCount)} / ${escapeHtml(activeTier.size)} feuilles</span>
+<span id="mobile-total-label" dir="ltr">${escapeHtml(formatMillimes(initialTotal))}</span>
+</div>
+<progress id="mobile-bundle-progress" class="pack-progress" value="${escapeHtml(Math.min(initialCount, activeTier.size))}" max="${escapeHtml(activeTier.size)}"></progress>
+</div>
+<a class="mobile-bar-btn" href="#bundle-summary">Valider</a>
+</div>
+
+<div id="upsell-toast" class="upsell-toast" role="status" aria-live="polite" hidden>
+<div class="upsell-toast-head">
+<p id="upsell-toast-text" class="upsell-toast-text"></p>
+<button id="upsell-toast-close" type="button" class="upsell-close" aria-label="Fermer">×</button>
+</div>
+<div id="upsell-toast-actions" class="upsell-toast-actions"></div>
+</div>
+</div>`;
 
   return layout(
     "Composer mon pack sur mesure — Boutique Athar",
     `${renderBackPill("/boutique", "Retour à la boutique")}
-<section class="bundle-hero">
+<section class="byop-hero">
 <h1>Composer mon pack sur mesure</h1>
-<p>Sélectionnez entre ${MIN_BUNDLE_ITEMS} et ${MAX_BUNDLE_ITEMS} planches parmi nos créations. La remise et la livraison sont calculées automatiquement à la validation.</p>
+<p>Composez votre propre pack feuille par feuille parmi nos illustrations sur papier épais 160g, livré partout en Tunisie.</p>
+<div class="offers-pill">${escapeHtml(UNIFIED_SHIPPING_RULE_COPY)}</div>
 </section>
-<div class="tier-bar">
-<span class="tier-pill">2 planches : tarif normal</span>
-<span class="tier-pill">3–4 planches : -10 %</span>
-<span class="tier-pill">5 à 12 planches : -15 %</span>
-<span class="tier-pill">Livraison 8 DT · GRATUITE dès 42 DT</span>
-</div>
 ${confirmedBanner}
 ${errBanner}
 ${body}`,
-    { detail: false, activeNav: "custom" },
+    { detail: false, activeNav: "custom", scriptSrc: "/shop/bundle-builder.js" },
   );
 }
 

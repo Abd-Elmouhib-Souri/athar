@@ -6,6 +6,7 @@ import { PACK_THEME_LABELS } from "./phone";
 import {
   formatMillimes,
   formatShippingLabel,
+  getCustomBundleTierLabel,
   type CustomBundleItemSnapshot,
 } from "./shop";
 
@@ -54,6 +55,7 @@ export type TelegramCustomBundlePayload = {
   id: string;
   reference: string;
   bundle_format: string;
+  tier_code?: string;
   item_count: number;
   items_snapshot: CustomBundleItemSnapshot[];
   subtotal_millimes: number;
@@ -218,13 +220,16 @@ export async function sendTelegramCustomBundleAlert(
 ): Promise<NotifyResult> {
   const appBase = resolveAppBase();
   const shipping = bundle.shipping_millimes ?? 0;
-  const itemLines = (bundle.items_snapshot ?? []).map(
-    (it) => `- ${it.title} × ${it.quantity} (${formatMillimes(it.unit_price_millimes)})`,
+  const tierLabel = getCustomBundleTierLabel(bundle.tier_code || bundle.item_count);
+  const itemLines = (bundle.items_snapshot ?? []).map((it) =>
+    it.unit_price_millimes > 0
+      ? `- ${it.quantity}× ${it.title} (${formatMillimes(it.unit_price_millimes)})`
+      : `- ${it.quantity}× ${it.title}`,
   );
   const lines = [
     `Nouveau Pack sur mesure Athar (COD)`,
     `Référence : ${bundle.reference}`,
-    `Format : ${bundle.bundle_format} · ${bundle.item_count} planches`,
+    `Palier : ${tierLabel} · Format ${bundle.bundle_format} (160g)`,
     ...itemLines,
     `Sous-total : ${formatMillimes(bundle.subtotal_millimes)}`,
   ];
