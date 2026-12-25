@@ -8,6 +8,7 @@ import {
   formatMillimes,
   formatMillimesInput,
   formatShippingLabel,
+  getCustomBundleTierLabel,
   SHOP_CATEGORIES,
   SHOP_CATEGORY_LABELS,
   SHOP_FORMATS,
@@ -80,6 +81,8 @@ export type AdminOrderRow = {
 
 export type AdminShopProductImageRef = {
   id: string;
+  title?: string;
+  universe?: string;
   position: number;
 };
 
@@ -104,6 +107,7 @@ export type AdminShopCustomBundleRow = {
   id: string;
   reference: string;
   bundle_format: string;
+  tier_code?: string;
   item_count: number;
   items_snapshot: CustomBundleItemSnapshot[];
   subtotal_millimes: number;
@@ -502,11 +506,24 @@ function renderShopProductTile(p: AdminShopProductRow): string {
 <button type="submit" class="danger">Suppr.</button>
 </form>`
           : "";
+      const univOpts = [
+        `<option value=""${!img.universe ? " selected" : ""}>Univers auto</option>`,
+        `<option value="velours"${img.universe === "velours" ? " selected" : ""}>Velours</option>`,
+        `<option value="cafe_chill"${img.universe === "cafe_chill" ? " selected" : ""}>Café &amp; Chill</option>`,
+        `<option value="cozy"${img.universe === "cozy" ? " selected" : ""}>Cozy</option>`,
+        `<option value="educatif"${img.universe === "educatif" ? " selected" : ""}>Éducatif</option>`,
+      ].join("");
       return `<div class="gal-row">
 <img src="${thumbUrl}" alt="Planche ${idx + 1}" loading="lazy">
 <span class="muted">#${idx + 1}</span>
 <div class="gal-actions">${coverControl}${deleteControl}</div>
-</div>`;
+</div>
+<form method="post" action="/admin/shop/products/${encodeURIComponent(p.id)}/images/${encodeURIComponent(img.id)}" class="edit-fields" style="margin-bottom:8px">
+<input type="hidden" name="action" value="update_meta">
+<input type="text" name="title" dir="auto" maxlength="100" placeholder="Titre feuille (ex. Porte Sidi Bou)" value="${escapeHtml(img.title ?? "")}">
+<select name="universe">${univOpts}</select>
+<button type="submit" class="secondary">Enregistrer feuille #${idx + 1}</button>
+</form>`;
     })
     .join("");
 
@@ -633,12 +650,14 @@ function renderCustomBundleCard(b: AdminShopCustomBundleRow): string {
       : "";
 
   const itemsList = (Array.isArray(b.items_snapshot) ? b.items_snapshot : [])
-    .map(
-      (it) =>
-        `<li><span dir="auto">${escapeHtml(it.title)}</span> × <strong dir="ltr">${escapeHtml(it.quantity)}</strong> <span class="muted" dir="ltr">(${escapeHtml(formatMillimes(it.unit_price_millimes))})</span></li>`,
+    .map((it) =>
+      it.unit_price_millimes > 0
+        ? `<li><strong dir="ltr">${escapeHtml(it.quantity)}×</strong> <span dir="auto">${escapeHtml(it.title)}</span> <span class="muted" dir="ltr">(${escapeHtml(formatMillimes(it.unit_price_millimes))})</span></li>`
+        : `<li><strong dir="ltr">${escapeHtml(it.quantity)}×</strong> <span dir="auto">${escapeHtml(it.title)}</span></li>`,
     )
     .join("");
 
+  const tierLabel = getCustomBundleTierLabel(b.tier_code || b.item_count);
   const discountSpan =
     b.discount_millimes > 0
       ? `<span>Remise : <strong>-${escapeHtml(formatMillimes(b.discount_millimes))}</strong></span>`
@@ -655,7 +674,7 @@ function renderCustomBundleCard(b: AdminShopCustomBundleRow): string {
 <strong dir="ltr">Total COD : ${escapeHtml(formatMillimes(b.total_millimes))}</strong>
 </div>
 <div class="stats" dir="ltr">
-<span>Format : <strong>${escapeHtml(b.bundle_format)}</strong> · <strong>${escapeHtml(b.item_count)}</strong> planches</span>
+<span>Palier : <strong>${escapeHtml(tierLabel)}</strong> · Format <strong>${escapeHtml(b.bundle_format)}</strong></span>
 <span>Sous-total : <strong>${escapeHtml(formatMillimes(b.subtotal_millimes))}</strong></span>
 ${discountSpan}
 <span>Livraison : <strong>${escapeHtml(shippingLabel)}</strong></span>
