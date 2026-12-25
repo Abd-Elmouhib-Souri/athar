@@ -97,21 +97,35 @@ export const STAMP_UI_CSS = `
 }
 .stamp-dots{
   display:grid;
-  gap:12px 10px;
+  gap:14px 16px;
+  justify-content:center;
   justify-items:center;
   align-items:center;
 }
-.stamp-dots.cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
-.stamp-dots.cols-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.stamp-dots.cols-1{grid-template-columns:42px}
+.stamp-dots.cols-2{grid-template-columns:repeat(2,42px)}
+.stamp-dots.cols-3{grid-template-columns:repeat(3,42px)}
+.stamp-dots.cols-4{grid-template-columns:repeat(4,42px)}
+.stamp-dots.cols-5{grid-template-columns:repeat(5,42px)}
 .stamp-dot{
-  width:40px;
-  height:40px;
-  border-radius:50%;
+  width:42px;
+  height:42px;
+  aspect-ratio:1/1;
+  border-radius:9999px;
+  align-self:center;
+  justify-self:center;
+  flex:none;
   display:flex;
   align-items:center;
   justify-content:center;
 }
 @media (max-width:380px){
+  .stamp-dots{gap:11px 11px}
+  .stamp-dots.cols-1{grid-template-columns:36px}
+  .stamp-dots.cols-2{grid-template-columns:repeat(2,36px)}
+  .stamp-dots.cols-3{grid-template-columns:repeat(3,36px)}
+  .stamp-dots.cols-4{grid-template-columns:repeat(4,36px)}
+  .stamp-dots.cols-5{grid-template-columns:repeat(5,36px)}
   .stamp-dot{width:36px;height:36px}
 }
 .stamp-dot.filled{
@@ -190,7 +204,14 @@ export function renderTactileStampDots(current: number, target: number): string 
   const maxVisualDots = 20;
   const visibleSlots = Math.min(safeTarget, maxVisualDots);
   const filledSlots = Math.min(safeCurrent, visibleSlots);
-  const colsClass = visibleSlots % 5 === 0 || visibleSlots > 8 ? "cols-5" : "cols-4";
+  let cols = 4;
+  if (visibleSlots <= 3) cols = visibleSlots;
+  else if (visibleSlots === 4) cols = 4;
+  else if (visibleSlots === 5) cols = 5;
+  else if (visibleSlots === 6 || visibleSlots === 9) cols = 3;
+  else if (visibleSlots <= 8) cols = 4;
+  else cols = 5;
+  const colsClass = `cols-${cols}`;
 
   const dots: string[] = [];
   for (let i = 0; i < visibleSlots; i += 1) {

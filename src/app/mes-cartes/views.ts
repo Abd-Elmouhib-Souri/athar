@@ -92,6 +92,7 @@ main.wallet-main{max-width:520px;margin:0 auto}
   font-weight:700;
   margin:0;
   color:var(--athar-ink);
+  text-transform:capitalize;
   word-break:break-word;
 }
 .cafe-badges{
