@@ -109,10 +109,12 @@ else
   fail "Extracted offer pack UUID" "Pack Offre Velours UUID not found in /admin"
 fi
 
-# 3. Public /boutique offers banner, promo badge, compare-at price, and Pack tier table.
+# 3. Public /boutique benefit banner, dynamic category filters, promo badge & compare-at price.
 http_request GET "/boutique"
 assert_status "GET /boutique returns 200" "200"
-assert_body_contains "/boutique displays offers banner" "Livraison 8 DT partout en Tunisie"
+assert_body_contains "/boutique displays benefit shipping banner" "Livraison offerte dès le 2ᵉ pack"
+assert_body_not_contains "/boutique hides 8 DT friction copy from marketing banner" "Livraison 8 DT"
+assert_body_not_contains "/boutique hides empty category filter autre" 'href="/boutique?cat=autre"'
 assert_body_contains "/boutique displays Offre Duo badge" "Offre Duo"
 assert_body_contains "/boutique displays compare-at price 26 DT" "26 DT"
 
@@ -133,24 +135,25 @@ extract_ref() {
     | sed -E 's|^.*\?ordered=1&ref=(ATH-[A-Z0-9]{6})$|\1|'
 }
 
-# 4a. Order 1 pack (20 DT) -> shipping 8 DT, total 28 DT.
+# 4a. Order 1 pack (20 DT) + 12-pencils bump (+6 DT) -> shipping STILL 8 DT (pencils never unlock free shipping), total 34 DT.
 http_request POST "/boutique/${OFFER_PACK_ID}" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${PACK_CSRF_COOKIE}" \
   --data-urlencode "csrf_token=${PACK_CSRF_TOKEN}" \
-  -d "website=&quantity=1" \
+  -d "website=&quantity=1&include_pencils=1" \
   --data-urlencode "customer_name=Client Un Pack" \
   --data-urlencode "customer_phone=22 111 001" \
   --data-urlencode "governorate=Tunis" \
   --data-urlencode "address=10 Rue de la Liberte"
-assert_status "Order 1 pack returns 303" "303"
+assert_status "Order 1 pack + pencils returns 303" "303"
 REF_1="$(extract_ref)"
 
 http_request GET "/boutique/${OFFER_PACK_ID}?ordered=1&ref=${REF_1}"
-assert_status "Confirmation page for 1 pack returns 200" "200"
+assert_status "Confirmation page for 1 pack + pencils returns 200" "200"
 assert_body_contains "1-pack confirmation shows Sous-total 20 DT" "20 DT"
+assert_body_contains "1-pack confirmation shows +6 DT pencils bump" "+6 DT"
 assert_body_contains "1-pack confirmation shows shipping 8 DT" "8 DT"
-assert_body_contains "1-pack confirmation shows total 28 DT" "28 DT"
+assert_body_contains "1-pack confirmation shows total 34 DT" "34 DT"
 
 # 4b. Order 2 packs (40 DT < 42 DT, yet 2+ packs -> shipping GRATUITE, total 40 DT).
 fetch_pack_csrf
@@ -212,7 +215,8 @@ assert_body_contains "Historical 1-pack order preserved in /admin" "${REF_1}"
 assert_body_contains "Historical 2-pack order preserved in /admin" "${REF_2}"
 assert_body_contains "Historical 3-pack order preserved in /admin" "${REF_3}"
 assert_body_contains "Historical order snapshot title preserved in /admin" "Pack Offre Velours"
-assert_body_contains "Admin displays 28 DT total for 1-pack order" "Total COD : 28 DT"
+assert_body_contains "Admin displays 34 DT total for 1-pack + pencils order" "Total COD : 34 DT"
+assert_body_contains "Admin displays 12-pencils badge on standard shop order" "Boîte de 12 crayons (+6 DT)"
 assert_body_contains "Admin displays 40 DT total for 2-pack order" "Total COD : 40 DT"
 assert_body_contains "Admin displays 54 DT total for 3-pack order" "Total COD : 54 DT"
 
