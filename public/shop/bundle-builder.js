@@ -29,7 +29,7 @@
       nextSize: 15,
       nextLabel: "Passer au Pack 15",
       upsellText:
-        "Pack 10 feuilles complet ! Passez au Pack Atelier (15 feuilles — 49 DT, livraison offerte) ou retirez une planche.",
+        "Pack 10 feuilles complet ! Passez au Pack Atelier (15 feuilles — 49 DT, livraison gratuite) ou retirez une planche.",
     },
     15: {
       size: 15,
@@ -102,7 +102,7 @@
   }
 
   function formatShipping(m) {
-    return m <= 0 ? "Offerte (0 DT)" : formatMillimes(m);
+    return m <= 0 ? "Gratuite (0 DT)" : formatMillimes(m);
   }
 
   // Hydrate initial state from server-rendered DOM.
@@ -195,7 +195,7 @@
     if (state.includePencils) {
       lines.push("- Option : Boîte de 12 crayons de couleur (+6 DT)");
     }
-    lines.push("- Livraison : " + (tier.shipping <= 0 ? "Offerte (0 DT)" : formatMillimes(tier.shipping)));
+    lines.push("- Livraison : " + (tier.shipping <= 0 ? "Gratuite (0 DT)" : formatMillimes(tier.shipping)));
     lines.push("- Total à la livraison : " + formatMillimes(total));
     return buildWhatsAppHref(lines.join("\n"));
   }
@@ -420,7 +420,10 @@
       summaryTierEl.textContent = tier.name + " (" + tier.size + " feuilles)";
     }
     if (summarySubtotalEl) summarySubtotalEl.textContent = formatMillimes(tier.price);
-    if (summaryPencilsRow) summaryPencilsRow.hidden = !state.includePencils;
+    if (summaryPencilsRow) {
+      summaryPencilsRow.hidden = !state.includePencils;
+      summaryPencilsRow.classList.toggle("is-hidden", !state.includePencils);
+    }
     if (summaryShippingEl) {
       summaryShippingEl.textContent = formatShipping(tier.shipping);
       summaryShippingEl.classList.toggle("is-free", tier.shipping <= 0);

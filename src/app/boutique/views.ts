@@ -443,6 +443,7 @@ main.shop-main.detail{max-width:1020px}
   font-size:0.9rem;
 }
 .recap-row{display:flex;justify-content:space-between;gap:12px}
+.recap-row[hidden],.is-hidden,[hidden]{display:none!important}
 .recap-row .is-free{color:var(--athar-ok)}
 .recap-row.total{
   padding-top:7px;
@@ -1177,7 +1178,7 @@ ${content}
 <section class="bundle-banner">
 <div>
 <h2>Composer mon pack sur mesure</h2>
-<p>Pack 5 (24 DT), Pack 10 (36 DT) ou Pack 15 (49 DT · livraison offerte).</p>
+<p>Pack 5 (24 DT), Pack 10 (36 DT) ou Pack 15 (49 DT · livraison gratuite).</p>
 </div>
 <a class="btn primary" href="/boutique/pack-sur-mesure">Composer mon pack sur mesure</a>
 </section>`,
@@ -1288,8 +1289,8 @@ ${igDmUrl ? `<a class="btn ig" href="${escapeHtml(igDmUrl)}" target="_blank" rel
     product.format === "Pack"
       ? `<table class="pack-tiers" aria-label="Offres multi-packs">
 <tbody>
-<tr><td>2 packs</td><td>Livraison offerte</td></tr>
-<tr><td>3+ packs</td><td>-10 % + Livraison offerte</td></tr>
+<tr><td>2 packs</td><td>Livraison gratuite</td></tr>
+<tr><td>3+ packs</td><td>-10 % + Livraison gratuite</td></tr>
 </tbody>
 </table>`
       : `<p class="shipping-hint">${escapeHtml(STOREFRONT_SHIPPING_BENEFIT_COPY)}.</p>`;
@@ -1367,7 +1368,7 @@ ${packTiersHtml}
 <label class="bump-card" for="include_pencils">
 <input class="bump-checkbox" id="include_pencils" name="include_pencils" type="checkbox" value="1"${includePencils ? " checked" : ""}>
 <span class="bump-copy">
-<span class="bump-title">Ajouter une boîte de 12 crayons de couleur (+6 DT)</span>
+<span class="bump-title">Ajouter une boîte de 12 crayons de couleur (+6&nbsp;DT)</span>
 <span class="bump-sub">Prêt à colorier dès réception</span>
 </span>
 </label>
@@ -1376,7 +1377,7 @@ ${packTiersHtml}
 <div class="recap-row"><span>Sous-total (${escapeHtml(qtyNum)} × ${escapeHtml(priceLabel)})</span><strong dir="ltr">${escapeHtml(formatMillimes(previewSubtotal))}</strong></div>
 ${previewDiscountRow}
 ${previewPencilsRow}
-<div class="recap-row"><span>Livraison</span><strong class="${previewShipping === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(previewShipping === 0 ? "Offerte" : formatMillimes(previewShipping))}</strong></div>
+<div class="recap-row"><span>Livraison</span><strong class="${previewShipping === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(previewShipping === 0 ? "Gratuite" : formatMillimes(previewShipping))}</strong></div>
 <div class="recap-row total"><span>Total à la livraison</span><span dir="ltr">${escapeHtml(formatMillimes(previewTotal))}</span></div>
 <p class="recap-note">Recalculé automatiquement selon la quantité et l'option crayons choisie.</p>
 </div>
@@ -1598,15 +1599,15 @@ ${initialSelected
 <label class="bump-card" for="include_pencils">
 <input class="bump-checkbox" id="include_pencils" name="include_pencils" type="checkbox" value="1"${includePencils ? " checked" : ""}>
 <span class="bump-copy">
-<span class="bump-title">Ajouter une boîte de 12 crayons de couleur (+6 DT)</span>
+<span class="bump-title">Ajouter une boîte de 12 crayons de couleur (+6&nbsp;DT)</span>
 <span class="bump-sub">Prêt à colorier dès réception</span>
 </span>
 </label>
 
 <div class="recap-box">
 <div class="recap-row"><span id="summary-tier-label">${escapeHtml(activeTier.name)} (${escapeHtml(activeTier.size)} feuilles)</span><strong id="summary-subtotal" dir="ltr">${escapeHtml(formatMillimes(activeTier.priceMillimes))}</strong></div>
-<div id="summary-pencils-row" class="recap-row"${includePencils ? "" : " hidden"}><span>Boîte de 12 crayons</span><strong dir="ltr">+6 DT</strong></div>
-<div class="recap-row"><span>Livraison</span><strong id="summary-shipping" class="${activeTier.shippingMillimes === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(activeTier.shippingMillimes === 0 ? "Offerte (0 DT)" : formatMillimes(activeTier.shippingMillimes))}</strong></div>
+<div id="summary-pencils-row" class="recap-row${includePencils ? "" : " is-hidden"}"${includePencils ? "" : " hidden"}><span>Boîte de 12 crayons</span><strong dir="ltr">+6&nbsp;DT</strong></div>
+<div class="recap-row"><span>Livraison</span><strong id="summary-shipping" class="${activeTier.shippingMillimes === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(activeTier.shippingMillimes === 0 ? "Gratuite (0 DT)" : formatMillimes(activeTier.shippingMillimes))}</strong></div>
 <div class="recap-row total"><span>Total à la livraison</span><span id="summary-total" dir="ltr">${escapeHtml(formatMillimes(initialTotal))}</span></div>
 </div>
 
