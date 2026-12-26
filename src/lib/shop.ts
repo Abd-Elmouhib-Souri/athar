@@ -42,7 +42,10 @@ export const VALID_SHEET_UNIVERSES = new Set<string>([
 export const SHOP_FORMATS = ["A4", "A3", "A5", "Pack"] as const;
 export type ShopFormat = (typeof SHOP_FORMATS)[number];
 
-export const BUNDLE_FORMATS = ["A4", "A3", "A5"] as const;
+/** Shop product formats offered in /admin dropdowns (A5 retired for new packs). */
+export const ADMIN_SHOP_FORMATS = ["Pack", "A4", "A3"] as const;
+
+export const BUNDLE_FORMATS = ["A4"] as const;
 export type BundleFormat = (typeof BUNDLE_FORMATS)[number];
 
 export type CustomBundleTierCode = "decouverte" | "duo" | "atelier";
@@ -164,7 +167,7 @@ export const FREE_SHIPPING_THRESHOLD_MILLIMES = 44000;
 
 /** Benefit-oriented storefront shipping banner copy (no "8 DT" friction). */
 export const STOREFRONT_SHIPPING_BENEFIT_COPY =
-  "Livraison gratuite dès le 2ᵉ pack (ou Pack 15 feuilles)";
+  "Livraison gratuite dès 2 packs ou Pack 15";
 
 /** Formats COD shipping fee for checkout & admin: 0 -> "GRATUITE", 8000 -> "8 DT". */
 export function formatShippingLabel(shippingMillimes: number): string {
@@ -317,7 +320,7 @@ export function buildCustomBundleDmWhatsAppUrl(opts?: {
     return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
   }
 
-  const fmt = opts.format || "A4";
+  const fmt = "A4";
   const pencils = opts.includePencils ? PENCILS_BUMP_MILLIMES : 0;
   const total = opts.tier.priceMillimes + pencils + opts.tier.shippingMillimes;
   const lines = [

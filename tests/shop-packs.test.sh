@@ -244,6 +244,12 @@ assert_body_contains "Custom bundle page loads external bundle-builder.js" 'src=
 assert_body_contains "Custom bundle renders Pack Découverte (5 feuilles — 24 DT)" "24 DT"
 assert_body_contains "Custom bundle renders Pack Duo (10 feuilles — 36 DT)" "36 DT"
 assert_body_contains "Custom bundle renders Pack Atelier (15 feuilles — 49 DT)" "49 DT"
+assert_body_contains "Custom bundle displays short single-line shipping banner" "Livraison gratuite dès 2 packs ou Pack 15"
+assert_body_contains "Custom bundle renders static A4 160g chip" "Format A4 · Papier épais 160g"
+assert_body_contains "Custom bundle renders hidden format=A4 input" '<input type="hidden" name="format" value="A4">'
+assert_body_not_contains "Custom bundle omits A5 format option" '<option value="A5">'
+assert_body_not_contains "Custom bundle omits format select dropdown" 'id="bundle_format"'
+assert_body_contains "Custom bundle renders mobile sticky bar with id" 'id="mobile-sticky-bar"'
 assert_body_not_contains "Custom bundle hides +8 DT shipping copy on tier cards" "+ 8 DT livraison"
 assert_body_contains "Custom bundle renders universe filter Velours" "Velours"
 assert_body_contains "Custom bundle renders universe filter Café & Chill" "Café &amp; Chill"
@@ -284,19 +290,26 @@ http_request POST "/boutique/pack-sur-mesure" \
   -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=https://spam.example&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=5&customer_name=Test&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
 assert_status "POST /boutique/pack-sur-mesure non-empty honeypot refused (403)" "403"
 
-# 5b. Reject incomplete tier (3 sheets for Pack 5) and overflow (16 sheets for Pack 15).
+# 5b. Reject incomplete tier (3 sheets for Pack 5), overflow (16 sheets for Pack 15), and retired format A5.
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
-  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=3&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&format=A4&pack_size=5&sheet_${IMG_2_ID}=3&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
 assert_status "Incomplete Pack 5 (3/5 sheets) rejected (400)" "400"
 
 fetch_bundle_csrf
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
-  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&pack_size=15&sheet_${IMG_2_ID}=10&sheet_${SECOND_SHEET_ID}=6&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&format=A4&pack_size=15&sheet_${IMG_2_ID}=10&sheet_${SECOND_SHEET_ID}=6&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
 assert_status "Overflow Pack 15 (16/15 sheets) rejected (400)" "400"
+
+fetch_bundle_csrf
+http_request POST "/boutique/pack-sur-mesure" \
+  -H "Origin: ${TEST_BASE_URL}" \
+  -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
+  -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&format=A5&pack_size=5&sheet_${IMG_2_ID}=5&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
+assert_status "Retired format A5 on custom bundle rejected (400)" "400"
 
 # 5c. Valid Pack Découverte (5 sheets -> 24 DT + 6 DT crayons + 8 DT shipping = 38 DT).
 fetch_bundle_csrf
@@ -304,7 +317,7 @@ http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
   --data-urlencode "csrf_token=${BUNDLE_CSRF_TOKEN}" \
-  -d "website=&bundle_format=A4&pack_size=5&include_pencils=1&sheet_${IMG_2_ID}=3&sheet_${SECOND_SHEET_ID}=2" \
+  -d "website=&format=A4&pack_size=5&include_pencils=1&sheet_${IMG_2_ID}=3&sheet_${SECOND_SHEET_ID}=2" \
   --data-urlencode "customer_name=Salma Ben Salah" \
   --data-urlencode "customer_phone=22 666 777" \
   --data-urlencode "governorate=Sousse" \
@@ -337,7 +350,7 @@ http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
   --data-urlencode "csrf_token=${BUNDLE_CSRF_TOKEN}" \
-  -d "website=&bundle_format=A4&pack_size=15&sheet_${IMG_2_ID}=8&sheet_${SECOND_SHEET_ID}=7" \
+  -d "website=&format=A4&pack_size=15&sheet_${IMG_2_ID}=8&sheet_${SECOND_SHEET_ID}=7" \
   --data-urlencode "customer_name=Karim Gharbi" \
   --data-urlencode "customer_phone=22 777 888" \
   --data-urlencode "governorate=Tunis" \
