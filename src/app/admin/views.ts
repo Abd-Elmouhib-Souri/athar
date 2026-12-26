@@ -3,6 +3,7 @@
 
 import { buildWhatsAppOrderUrl, ORDER_STATUS_LABELS, PACK_THEME_LABELS } from "@/lib/phone";
 import {
+  ADMIN_SHOP_FORMATS,
   buildAdminCustomBundleConfirmWhatsAppUrl,
   buildAdminShopConfirmWhatsAppUrl,
   formatMillimes,
@@ -11,7 +12,6 @@ import {
   getCustomBundleTierLabel,
   SHOP_CATEGORIES,
   SHOP_CATEGORY_LABELS,
-  SHOP_FORMATS,
   SHOP_ORDER_STATUS_LABELS,
   type CustomBundleItemSnapshot,
 } from "@/lib/shop";
@@ -486,9 +486,15 @@ function renderShopProductTile(p: AdminShopProductRow): string {
     (c) =>
       `<option value="${c}"${p.category === c ? " selected" : ""}>${escapeHtml(SHOP_CATEGORY_LABELS[c] ?? c)}</option>`,
   ).join("");
-  const fmtOptions = SHOP_FORMATS.map(
-    (f) => `<option value="${f}"${p.format === f ? " selected" : ""}>${escapeHtml(f)}</option>`,
-  ).join("");
+  const editFormats: string[] = [...ADMIN_SHOP_FORMATS];
+  if (p.format && !editFormats.includes(p.format)) {
+    editFormats.push(p.format);
+  }
+  const fmtOptions = editFormats
+    .map(
+      (f) => `<option value="${escapeHtml(f)}"${p.format === f ? " selected" : ""}>${escapeHtml(f)}</option>`,
+    )
+    .join("");
 
   const images = Array.isArray(p.images) ? p.images : [];
   const imageCount = p.image_count ?? Math.max(images.length, 1);
@@ -993,7 +999,7 @@ export function adminPanelView(overview: AdminOverview, notice?: AdminNotice): s
   const shopCategoryOptions = SHOP_CATEGORIES.map(
     (c) => `<option value="${c}">${escapeHtml(SHOP_CATEGORY_LABELS[c] ?? c)}</option>`,
   ).join("");
-  const shopFormatOptions = SHOP_FORMATS.map(
+  const shopFormatOptions = ADMIN_SHOP_FORMATS.map(
     (f) => `<option value="${f}"${f === "A4" ? " selected" : ""}>${escapeHtml(f)}</option>`,
   ).join("");
 

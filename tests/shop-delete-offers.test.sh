@@ -112,7 +112,7 @@ fi
 # 3. Public /boutique benefit banner, dynamic category filters, promo badge & compare-at price.
 http_request GET "/boutique"
 assert_status "GET /boutique returns 200" "200"
-assert_body_contains "/boutique displays benefit shipping banner" "Livraison gratuite dès le 2ᵉ pack"
+assert_body_contains "/boutique displays benefit shipping banner" "Livraison gratuite dès 2 packs ou Pack 15"
 assert_body_not_contains "/boutique uses gratuite instead of offerte" "Livraison offerte"
 assert_body_not_contains "/boutique promo card uses gratuite instead of offerte" "livraison offerte"
 assert_body_not_contains "/boutique hides 8 DT friction copy from marketing banner" "Livraison 8 DT"

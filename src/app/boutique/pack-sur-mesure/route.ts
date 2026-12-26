@@ -192,7 +192,7 @@ export async function POST(request: NextRequest) {
 
     const sheets = await loadActiveSheets();
 
-    const bundleFormat = text("bundle_format") || "A4";
+    const bundleFormat = text("format") || text("bundle_format") || "A4";
     const packSizeRaw = text("pack_size") || String(DEFAULT_CUSTOM_PACK_SIZE);
     const packSize = /^\d+$/.test(packSizeRaw) ? Number(packSizeRaw) : -1;
     const tier = getCustomBundleTierBySize(packSize);
@@ -258,7 +258,7 @@ export async function POST(request: NextRequest) {
     };
 
     if (!VALID_BUNDLE_FORMATS.has(bundleFormat)) {
-      return renderBundleError(sheets, preserved, "Format de papier invalide (A4, A3 ou A5).");
+      return renderBundleError(sheets, preserved, "Format de papier non disponible : seul le format A4 est proposé.");
     }
     if (!tier) {
       return renderBundleError(

@@ -45,7 +45,6 @@
   };
 
   var waDigits = (root.getAttribute("data-wa-digits") || "").trim();
-  var formatSelect = document.getElementById("bundle_format");
   var pencilsCheckbox = document.getElementById("include_pencils");
   var tierRadios = Array.prototype.slice.call(
     root.querySelectorAll('input[name="pack_size"]'),
@@ -66,6 +65,7 @@
 
   var progressBar = document.getElementById("bundle-progress");
   var progressLabel = document.getElementById("bundle-progress-label");
+  var mobileStickyBar = document.getElementById("mobile-sticky-bar");
   var mobileProgressBar = document.getElementById("mobile-bundle-progress");
   var mobileProgressLabel = document.getElementById("mobile-progress-label");
   var mobileTotalLabel = document.getElementById("mobile-total-label");
@@ -175,14 +175,13 @@
   function buildCurrentWhatsAppUrl() {
     if (!waDigits) return "";
     var tier = TIERS[state.packSize] || TIERS[10];
-    var fmt = formatSelect ? formatSelect.value : "A4";
     var items = getSelectedItems();
     var pencilsCost = state.includePencils ? PENCILS_PRICE : 0;
     var total = tier.price + pencilsCost + tier.shipping;
     var lines = [
       "Bonjour Athar ! Je souhaite commander un pack sur mesure :",
       "- Palier : " + tier.name + " (" + tier.size + " feuilles — " + formatMillimes(tier.price) + ")",
-      "- Format : " + fmt + " (papier 160g)",
+      "- Format : A4 (papier 160g)",
     ];
     if (items.length > 0) {
       lines.push("- Illustrations choisies :");
@@ -515,10 +514,6 @@
     }
   });
 
-  if (formatSelect) {
-    formatSelect.addEventListener("change", renderAll);
-  }
-
   if (pencilsCheckbox) {
     pencilsCheckbox.addEventListener("change", function () {
       state.includePencils = Boolean(pencilsCheckbox.checked);
@@ -531,6 +526,28 @@
       if (mobileBarBtn.disabled) return;
       summarySection.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+  }
+
+  // Hide the mobile sticky bar whenever the COD order card / submit CTA enters view.
+  if (
+    mobileStickyBar &&
+    summarySection &&
+    typeof IntersectionObserver === "function"
+  ) {
+    var stickyObserver = new IntersectionObserver(
+      function (entries) {
+        var visible = false;
+        for (var i = 0; i < entries.length; i++) {
+          if (entries[i].isIntersecting) {
+            visible = true;
+            break;
+          }
+        }
+        mobileStickyBar.classList.toggle("is-hidden", visible);
+      },
+      { threshold: 0.05 },
+    );
+    stickyObserver.observe(summarySection);
   }
 
   if (upsellCloseBtn) {

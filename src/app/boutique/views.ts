@@ -14,7 +14,6 @@ import {
   buildCustomBundleDmWhatsAppUrl,
   buildShopDmWhatsAppUrl,
   buildShopInstagramUrl,
-  BUNDLE_FORMATS,
   BUNDLE_UNIVERSES,
   CUSTOM_BUNDLE_TIERS,
   DEFAULT_CUSTOM_PACK_SIZE,
@@ -140,6 +139,7 @@ main.shop-main.detail{max-width:1020px}
 }
 .offers-pill{
   display:inline-block;
+  max-width:100%;
   padding:7px 15px;
   border-radius:999px;
   font-size:0.82rem;
@@ -147,6 +147,14 @@ main.shop-main.detail{max-width:1020px}
   color:var(--athar-ink);
   background:var(--athar-surface);
   border:1px solid var(--athar-border);
+  white-space:nowrap;
+}
+@media (max-width:480px){
+  .offers-pill{
+    font-size:12.5px;
+    padding:6px 12px;
+    white-space:nowrap;
+  }
 }
 .filters{
   display:flex;
@@ -601,19 +609,14 @@ label{
 .step-sub{margin:0 0 13px;font-size:0.86rem;color:var(--athar-muted)}
 .format-bar{
   display:flex;
-  flex-wrap:nowrap;
   align-items:center;
-  gap:10px;
   margin:0 0 14px;
 }
-.format-select-wrap{flex:1;max-width:190px;min-width:120px}
-.format-select-wrap select{padding:9px 11px;font-size:0.9rem}
 .paper-chip{
-  flex:none;
   display:inline-flex;
   align-items:center;
-  padding:9px 12px;
-  border-radius:11px;
+  padding:8px 13px;
+  border-radius:999px;
   font-size:0.82rem;
   font-weight:600;
   white-space:nowrap;
@@ -622,8 +625,7 @@ label{
   border:1px solid var(--athar-border);
 }
 @media (max-width:480px){
-  .format-bar{gap:8px}
-  .paper-chip{padding:9px 10px;font-size:0.76rem}
+  .paper-chip{padding:7px 11px;font-size:0.78rem}
 }
 .tier-grid{
   display:grid;
@@ -1407,7 +1409,7 @@ export function shopCustomBundleView(params: {
   const { sheets, csrfToken } = params;
   const v = params.values ?? {};
   const quantities = v.quantities ?? {};
-  const selectedFormat = v.bundle_format || "A4";
+  const selectedFormat = "A4";
   const includePencils = Boolean(v.include_pencils);
   const selectedPackSize =
     getCustomBundleTierBySize(v.pack_size ?? DEFAULT_CUSTOM_PACK_SIZE)?.size ??
@@ -1434,10 +1436,6 @@ ${renderConfirmedSummary(params.confirmedSummary)}
   const errBanner = params.error
     ? `<div class="notice err">${escapeHtml(params.error)}</div>`
     : "";
-
-  const formatOptions = BUNDLE_FORMATS.map(
-    (f) => `<option value="${f}"${selectedFormat === f ? " selected" : ""}>Format ${f}</option>`,
-  ).join("");
 
   const govOptions = [
     `<option value=""${!v.governorate ? " selected" : ""}>Choisir votre gouvernorat…</option>`,
@@ -1522,13 +1520,11 @@ ${renderConfirmedSummary(params.confirmedSummary)}
 <div class="byop-main">
 <section class="card">
 <span class="step-kicker">Étape 1</span>
-<h2 class="step-heading">Format et taille du pack</h2>
+<h2 class="step-heading">Taille du pack</h2>
+<input type="hidden" name="format" value="A4">
 
 <div class="format-bar">
-<div class="format-select-wrap">
-<select id="bundle_format" name="bundle_format" aria-label="Format du papier" required>${formatOptions}</select>
-</div>
-<span class="paper-chip">Papier épais 160g</span>
+<span class="paper-chip">Format A4 · Papier épais 160g</span>
 </div>
 
 <div class="tier-grid" role="radiogroup" aria-label="Taille du pack">
@@ -1638,7 +1634,7 @@ ${dmSection}
 </div>
 </form>
 
-<div class="mobile-sticky-bar" aria-label="Progression du pack">
+<div id="mobile-sticky-bar" class="mobile-sticky-bar" aria-label="Progression du pack">
 <div class="mobile-bar-meta">
 <div class="mobile-bar-top">
 <span id="mobile-progress-label">${escapeHtml(initialCount)} / ${escapeHtml(activeTier.size)} feuilles</span>
