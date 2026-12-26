@@ -41,6 +41,8 @@ export type TelegramShopOrderPayload = {
   quantity: number;
   subtotal_millimes?: number;
   discount_millimes?: number;
+  include_pencils?: boolean;
+  pencils_millimes?: number;
   shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
@@ -60,6 +62,8 @@ export type TelegramCustomBundlePayload = {
   items_snapshot: CustomBundleItemSnapshot[];
   subtotal_millimes: number;
   discount_millimes: number;
+  include_pencils?: boolean;
+  pencils_millimes?: number;
   shipping_millimes?: number;
   total_millimes: number;
   customer_name: string;
@@ -196,6 +200,9 @@ export async function sendTelegramShopOrderAlert(
   if (discount > 0) {
     lines.push(`Remise : -${formatMillimes(discount)}`);
   }
+  if (order.include_pencils) {
+    lines.push(`Option : Boîte de 12 crayons (+${formatMillimes(order.pencils_millimes ?? 6000)})`);
+  }
   lines.push(`Livraison : ${formatShippingLabel(shipping)}`);
   lines.push(`Total COD : ${formatMillimes(order.total_millimes)}`);
   lines.push(`Client : ${order.customer_name}`);
@@ -235,6 +242,9 @@ export async function sendTelegramCustomBundleAlert(
   ];
   if (bundle.discount_millimes > 0) {
     lines.push(`Remise pack : -${formatMillimes(bundle.discount_millimes)}`);
+  }
+  if (bundle.include_pencils) {
+    lines.push(`Option : Boîte de 12 crayons (+${formatMillimes(bundle.pencils_millimes ?? 6000)})`);
   }
   lines.push(`Livraison : ${formatShippingLabel(shipping)}`);
   lines.push(`Total COD : ${formatMillimes(bundle.total_millimes)}`);

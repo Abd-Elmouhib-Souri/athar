@@ -24,10 +24,10 @@ import {
   FREE_SHIPPING_THRESHOLD_MILLIMES,
   getCustomBundleTierBySize,
   getCustomBundleTierLabel,
-  SHOP_CATEGORIES,
+  PENCILS_BUMP_MILLIMES,
   SHOP_CATEGORY_LABELS,
+  STOREFRONT_SHIPPING_BENEFIT_COPY,
   TUNISIA_GOVERNORATES,
-  UNIFIED_SHIPPING_RULE_COPY,
 } from "@/lib/shop";
 
 export type ShopProductImage = {
@@ -72,6 +72,8 @@ export type ConfirmedOrderSummary = {
   bundle_format?: string;
   subtotal_millimes: number;
   discount_millimes: number;
+  include_pencils?: boolean;
+  pencils_millimes?: number;
   shipping_millimes: number;
   total_millimes: number;
 };
@@ -83,6 +85,7 @@ export type CodOrderFormValues = {
   address?: string;
   quantity?: string;
   notes?: string;
+  include_pencils?: boolean;
 };
 
 export type CustomBundleFormValues = {
@@ -94,6 +97,7 @@ export type CustomBundleFormValues = {
   governorate?: string;
   address?: string;
   notes?: string;
+  include_pencils?: boolean;
 };
 
 const SHOP_CSS = `
@@ -101,7 +105,7 @@ main.shop-main{max-width:1100px;margin:0 auto}
 main.shop-main.detail{max-width:1020px}
 .catalog-hero{
   text-align:center;
-  margin:6px auto 24px;
+  margin:4px auto 20px;
   max-width:700px;
 }
 .catalog-hero h1{
@@ -115,8 +119,8 @@ main.shop-main.detail{max-width:1020px}
 }
 .hero-title-mobile{display:none}
 @media (max-width:640px){
-  .catalog-hero{margin:2px auto 18px}
-  .catalog-hero h1{font-size:2rem}
+  .catalog-hero{margin:0 auto 14px}
+  .catalog-hero h1{font-size:1.85rem;margin-bottom:5px}
   .hero-title-desktop{display:none}
   .hero-title-mobile{
     display:inline;
@@ -127,13 +131,16 @@ main.shop-main.detail{max-width:1020px}
   }
 }
 .catalog-sub{
-  margin:0 0 14px;
+  margin:0 0 12px;
   color:var(--athar-muted);
-  font-size:0.98rem;
+  font-size:0.96rem;
+}
+@media (max-width:640px){
+  .catalog-sub{font-size:0.86rem;margin-bottom:10px}
 }
 .offers-pill{
   display:inline-block;
-  padding:7px 16px;
+  padding:7px 15px;
   border-radius:999px;
   font-size:0.82rem;
   font-weight:600;
@@ -146,14 +153,17 @@ main.shop-main.detail{max-width:1020px}
   flex-wrap:wrap;
   justify-content:center;
   gap:8px;
-  margin:0 0 26px;
+  margin:0 0 22px;
+}
+@media (max-width:640px){
+  .filters{gap:6px;margin:0 0 16px}
 }
 .pill,.univ-pill{
   display:inline-flex;
   align-items:center;
-  padding:8px 16px;
+  padding:7px 15px;
   border-radius:999px;
-  font-size:0.86rem;
+  font-size:0.85rem;
   font-weight:600;
   text-decoration:none;
   cursor:pointer;
@@ -172,28 +182,35 @@ main.shop-main.detail{max-width:1020px}
 .grid{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:22px;
+  gap:20px;
 }
 @media (max-width:880px){
-  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 }
-@media (max-width:560px){
-  .grid{grid-template-columns:1fr;gap:16px}
+@media (max-width:359px){
+  .grid{grid-template-columns:1fr;gap:14px}
 }
 .prod-card{
   display:flex;
   flex-direction:column;
-  padding:16px;
-  gap:12px;
+  padding:14px;
+  gap:10px;
   background:var(--athar-surface);
   border:1px solid var(--athar-border);
   border-radius:16px;
   box-shadow:var(--shadow-soft);
 }
+@media (max-width:640px){
+  .prod-card{padding:10px;gap:8px;border-radius:14px}
+}
+.prod-badge-bar{
+  min-height:24px;
+  display:flex;
+  align-items:center;
+}
 .prod-media{
-  position:relative;
   display:block;
-  border-radius:12px;
+  border-radius:11px;
   overflow:hidden;
   background:var(--athar-surface-pure);
   border:1px solid var(--athar-border);
@@ -204,68 +221,81 @@ main.shop-main.detail{max-width:1020px}
   aspect-ratio:3/4;
   object-fit:contain;
   background:var(--athar-surface-pure);
-  padding:10px;
+  padding:8px;
+}
+@media (max-width:640px){
+  .prod-img{padding:5px}
 }
 .promo-pill{
   display:inline-block;
-  padding:4px 11px;
+  padding:3px 10px;
   border-radius:999px;
-  font-size:0.74rem;
+  font-size:0.72rem;
   font-weight:700;
   letter-spacing:0.02em;
   color:#FFFFFF;
   background:var(--athar-gold);
 }
-.promo-pill.overlay{
-  position:absolute;
-  top:10px;
-  left:10px;
-  z-index:2;
-}
 .prod-body{
   display:flex;
   flex-direction:column;
-  gap:5px;
+  gap:4px;
   flex:1;
 }
 .prod-title{
   margin:0;
   font-family:var(--font-serif);
-  font-size:1.14rem;
+  font-size:1.1rem;
   font-weight:700;
   color:var(--athar-ink);
-  line-height:1.28;
+  line-height:1.25;
+}
+@media (max-width:640px){
+  .prod-title{
+    font-size:0.94rem;
+    display:-webkit-box;
+    -webkit-line-clamp:2;
+    -webkit-box-orient:vertical;
+    overflow:hidden;
+  }
 }
 .prod-spec{
   margin:0;
-  font-size:0.84rem;
+  font-size:0.82rem;
   color:var(--athar-muted);
+}
+@media (max-width:640px){
+  .prod-spec{font-size:0.75rem}
 }
 .price-wrap{
   display:flex;
   align-items:baseline;
-  gap:8px;
-  margin-top:4px;
+  gap:7px;
+  margin-top:3px;
 }
 .price-strike{
   text-decoration:line-through;
   color:var(--athar-muted);
-  font-size:0.9rem;
+  font-size:0.86rem;
   font-weight:500;
 }
 .price{
-  font-size:1.18rem;
+  font-size:1.15rem;
   font-weight:800;
   color:var(--athar-terracotta);
+}
+@media (max-width:640px){
+  .price{font-size:1.02rem}
+  .price-strike{font-size:0.78rem}
 }
 .btn-details{
   display:block;
   width:100%;
-  margin-top:4px;
-  padding:10px 14px;
-  border-radius:11px;
+  margin-top:2px;
+  padding:9px 12px;
+  border-radius:10px;
   text-align:center;
-  font-size:0.88rem;
+  font-size:0.85rem;
   font-weight:700;
   text-decoration:none;
   color:var(--athar-ink);
@@ -273,14 +303,17 @@ main.shop-main.detail{max-width:1020px}
   border:1px solid var(--athar-border-strong);
   transition:background 0.15s ease,border-color 0.15s ease,color 0.15s ease;
 }
+@media (max-width:640px){
+  .btn-details{padding:8px 10px;font-size:0.8rem}
+}
 .btn-details:hover{
   color:#FFFFFF;
   background:var(--athar-ink);
   border-color:var(--athar-ink);
 }
 .bundle-banner{
-  margin:28px 0 0;
-  padding:20px 22px;
+  margin:24px 0 0;
+  padding:18px 20px;
   border-radius:16px;
   border:1px solid var(--athar-border);
   background:var(--athar-surface);
@@ -289,29 +322,29 @@ main.shop-main.detail{max-width:1020px}
   flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
-  gap:16px;
+  gap:14px;
 }
 .bundle-banner h2{
   margin:0 0 4px;
   font-family:var(--font-serif);
-  font-size:1.22rem;
+  font-size:1.18rem;
   color:var(--athar-ink);
 }
 .bundle-banner p{
   margin:0;
-  font-size:0.9rem;
+  font-size:0.88rem;
   color:var(--athar-muted);
 }
 .detail-layout{
   display:grid;
   grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);
-  gap:26px;
+  gap:24px;
   align-items:start;
 }
 @media (max-width:820px){
-  .detail-layout{grid-template-columns:1fr;gap:20px}
+  .detail-layout{grid-template-columns:1fr;gap:18px}
 }
-.gallery-card{padding:18px}
+.gallery-card{padding:16px}
 .thumb-strip{
   display:grid;
   grid-template-columns:repeat(5,minmax(0,1fr));
@@ -362,7 +395,7 @@ main.shop-main.detail{max-width:1020px}
 .detail-title{
   margin:0 0 8px;
   font-family:var(--font-serif);
-  font-size:1.7rem;
+  font-size:1.68rem;
   line-height:1.2;
   color:var(--athar-ink);
 }
@@ -420,6 +453,38 @@ main.shop-main.detail{max-width:1020px}
   color:var(--athar-ink);
 }
 .recap-note{margin:4px 0 0;font-size:0.78rem;color:var(--athar-muted)}
+.bump-card{
+  display:flex;
+  align-items:flex-start;
+  gap:11px;
+  margin:0 0 14px;
+  padding:12px 13px;
+  border-radius:12px;
+  border:1.5px dashed var(--athar-gold);
+  background:#FCF8EE;
+  cursor:pointer;
+}
+.bump-checkbox{
+  flex:none;
+  width:20px;
+  height:20px;
+  margin:2px 0 0;
+  accent-color:var(--athar-terracotta);
+}
+.bump-copy{display:block;min-width:0}
+.bump-title{
+  display:block;
+  font-size:0.88rem;
+  font-weight:700;
+  color:var(--athar-ink);
+  line-height:1.3;
+}
+.bump-sub{
+  display:block;
+  margin-top:2px;
+  font-size:0.78rem;
+  color:var(--athar-muted);
+}
 .form-heading{
   margin:0 0 12px;
   font-family:var(--font-serif);
@@ -494,15 +559,19 @@ label{
 }
 
 /* Custom Build-Your-Own-Pack 3-step Configurator */
-.byop-hero{margin:0 0 20px}
+.byop-hero{margin:0 0 18px}
 .byop-hero h1{
   margin:0 0 6px;
   font-family:var(--font-serif);
-  font-size:1.95rem;
+  font-size:1.9rem;
   color:var(--athar-ink);
   line-height:1.18;
 }
-.byop-hero p{margin:0 0 10px;color:var(--athar-muted);font-size:0.95rem;max-width:680px}
+.byop-hero p{margin:0 0 10px;color:var(--athar-muted);font-size:0.94rem;max-width:680px}
+@media (max-width:640px){
+  .byop-hero h1{font-size:1.55rem}
+  .byop-hero p{font-size:0.86rem}
+}
 .byop-layout{
   display:grid;
   grid-template-columns:minmax(0,1.52fr) minmax(310px,1fr);
@@ -510,9 +579,9 @@ label{
   align-items:start;
 }
 @media (max-width:940px){
-  .byop-layout{grid-template-columns:1fr;padding-bottom:84px}
+  .byop-layout{grid-template-columns:1fr;padding-bottom:84px;gap:16px}
 }
-.byop-main{display:grid;gap:20px}
+.byop-main{display:grid;gap:18px}
 .step-kicker{
   display:inline-block;
   margin:0 0 4px;
@@ -523,57 +592,69 @@ label{
   color:var(--athar-gold);
 }
 .step-heading{
-  margin:0 0 6px;
+  margin:0 0 5px;
   font-family:var(--font-serif);
-  font-size:1.25rem;
+  font-size:1.22rem;
   color:var(--athar-ink);
 }
-.step-sub{margin:0 0 14px;font-size:0.88rem;color:var(--athar-muted)}
+.step-sub{margin:0 0 13px;font-size:0.86rem;color:var(--athar-muted)}
 .format-bar{
   display:flex;
-  flex-wrap:wrap;
-  align-items:flex-end;
-  gap:12px;
-  margin:0 0 16px;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:10px;
+  margin:0 0 14px;
 }
-.format-select-wrap{width:190px;max-width:100%}
+.format-select-wrap{flex:1;max-width:190px;min-width:120px}
+.format-select-wrap select{padding:9px 11px;font-size:0.9rem}
 .paper-chip{
+  flex:none;
   display:inline-flex;
   align-items:center;
-  padding:9px 13px;
+  padding:9px 12px;
   border-radius:11px;
-  font-size:0.84rem;
+  font-size:0.82rem;
   font-weight:600;
+  white-space:nowrap;
   color:var(--athar-ink);
   background:#F6F3ED;
   border:1px solid var(--athar-border);
 }
+@media (max-width:480px){
+  .format-bar{gap:8px}
+  .paper-chip{padding:9px 10px;font-size:0.76rem}
+}
 .tier-grid{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:12px;
+  gap:10px;
 }
-@media (max-width:640px){
-  .tier-grid{grid-template-columns:1fr;gap:10px}
+@media (max-width:560px){
+  .tier-grid{gap:7px}
 }
 .tier-card{
   position:relative;
   display:flex;
   flex-direction:column;
+  justify-content:space-between;
   gap:4px;
-  padding:15px 14px;
+  padding:13px 12px;
   border-radius:14px;
   border:2px solid var(--athar-border);
   background:var(--athar-surface-pure);
   cursor:pointer;
   margin:0;
+  text-align:center;
   transition:border-color 0.15s ease,box-shadow 0.15s ease,background 0.15s ease;
+}
+@media (max-width:560px){
+  .tier-card{padding:10px 6px;border-radius:12px;gap:3px}
 }
 .tier-card:hover{border-color:var(--athar-gold)}
 .tier-card.is-selected{
   border-color:var(--athar-ink);
   background:#FCFBF8;
-  box-shadow:0 8px 22px rgba(18,22,26,0.08);
+  box-shadow:0 8px 20px rgba(18,22,26,0.09);
 }
 .tier-radio{
   position:absolute;
@@ -582,45 +663,57 @@ label{
   height:1px;
   pointer-events:none;
 }
-.tier-top{
+.tier-badge-slot{
+  min-height:20px;
   display:flex;
   align-items:center;
-  justify-content:space-between;
-  gap:6px;
-  min-height:22px;
+  justify-content:center;
 }
 .tier-name{
   font-family:var(--font-serif);
-  font-size:1.05rem;
+  font-size:1rem;
   font-weight:700;
   color:var(--athar-ink);
+  line-height:1.15;
+}
+.tier-name-mobile{display:none}
+@media (max-width:560px){
+  .tier-name-desktop{display:none}
+  .tier-name-mobile{display:inline;font-size:0.92rem}
 }
 .tier-badge{
   display:inline-block;
-  padding:2px 9px;
+  padding:2px 8px;
   border-radius:999px;
-  font-size:0.7rem;
+  font-size:0.68rem;
   font-weight:700;
   white-space:nowrap;
 }
+@media (max-width:560px){
+  .tier-badge{padding:2px 6px;font-size:0.62rem}
+}
 .tier-badge.gold{color:#FFFFFF;background:var(--athar-gold)}
 .tier-badge.free{color:#FFFFFF;background:var(--athar-ok)}
-.tier-count{font-size:0.86rem;font-weight:600;color:var(--athar-muted)}
+.tier-count{font-size:0.82rem;font-weight:600;color:var(--athar-muted)}
+@media (max-width:560px){
+  .tier-count{font-size:0.74rem}
+}
 .tier-price{
-  margin-top:4px;
-  font-size:1.35rem;
+  margin-top:2px;
+  font-size:1.3rem;
   font-weight:800;
   color:var(--athar-terracotta);
   line-height:1.15;
 }
-.tier-ship{font-size:0.78rem;color:var(--athar-muted);font-weight:500}
-.tier-ship.free{color:var(--athar-ok);font-weight:700}
+@media (max-width:560px){
+  .tier-price{font-size:1.12rem}
+}
 
 .univ-bar{
   display:flex;
   flex-wrap:wrap;
-  gap:8px;
-  margin:0 0 16px;
+  gap:7px;
+  margin:0 0 14px;
 }
 .sheet-grid{
   display:grid;
@@ -628,13 +721,13 @@ label{
   gap:14px;
 }
 @media (max-width:680px){
-  .sheet-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .sheet-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
 .sheet-card{
   display:flex;
   flex-direction:column;
-  gap:8px;
-  padding:11px;
+  gap:7px;
+  padding:10px;
   border-radius:14px;
   border:1.5px solid var(--athar-border);
   background:var(--athar-surface-pure);
@@ -656,15 +749,15 @@ label{
   width:100%;
   aspect-ratio:3/4;
   object-fit:contain;
-  padding:6px;
+  padding:5px;
 }
 .sheet-picked-badge{
   position:absolute;
-  top:7px;
-  right:7px;
-  padding:3px 9px;
+  top:6px;
+  right:6px;
+  padding:2px 8px;
   border-radius:999px;
-  font-size:0.76rem;
+  font-size:0.74rem;
   font-weight:800;
   color:#FFFFFF;
   background:var(--athar-ink);
@@ -672,26 +765,33 @@ label{
 .sheet-title{
   margin:0;
   font-family:var(--font-serif);
-  font-size:0.95rem;
+  font-size:0.9rem;
   font-weight:700;
   color:var(--athar-ink);
   line-height:1.25;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
   flex:1;
+}
+@media (max-width:640px){
+  .sheet-title{font-size:13px;line-height:1.25}
 }
 .stepper{
   display:grid;
-  grid-template-columns:40px 1fr 40px;
+  grid-template-columns:38px 1fr 38px;
   align-items:center;
   gap:6px;
   margin-top:2px;
 }
 .step-btn{
-  height:40px;
+  height:38px;
   border-radius:10px;
   border:1px solid var(--athar-border-strong);
   background:var(--athar-surface);
   color:var(--athar-ink);
-  font-size:1.25rem;
+  font-size:1.2rem;
   font-weight:700;
   line-height:1;
   cursor:pointer;
@@ -725,7 +825,7 @@ label{
 }
 .step-count{
   text-align:center;
-  font-size:0.95rem;
+  font-size:0.94rem;
   font-weight:800;
   color:var(--athar-ink);
 }
@@ -862,13 +962,21 @@ label{
   }
   .mobile-bar-btn{
     flex:none;
-    padding:9px 14px;
+    padding:10px 15px;
     border-radius:10px;
+    border:0;
+    font-family:var(--font-sans);
     font-size:0.84rem;
     font-weight:700;
-    text-decoration:none;
+    cursor:pointer;
     color:#FFFFFF;
     background:var(--athar-terracotta);
+    transition:background 0.15s ease,color 0.15s ease;
+  }
+  .mobile-bar-btn:disabled{
+    background:#D7D2C8;
+    color:#5C6268;
+    cursor:not-allowed;
   }
 }
 
@@ -986,8 +1094,8 @@ function renderProductCard(p: ShopProduct): string {
         ? "5 planches · A4"
         : `${p.format} · ${catLabel}`;
 
-  const promoBadge = p.promo_label
-    ? `<span class="promo-pill overlay" dir="auto">${escapeHtml(p.promo_label)}</span>`
+  const promoBadgeBar = p.promo_label
+    ? `<div class="prod-badge-bar"><span class="promo-pill" dir="auto">${escapeHtml(p.promo_label)}</span></div>`
     : "";
 
   const compareAtHtml =
@@ -996,8 +1104,8 @@ function renderProductCard(p: ShopProduct): string {
       : "";
 
   return `<article class="prod-card">
+${promoBadgeBar}
 <a class="prod-media" href="/boutique/${encodeURIComponent(p.id)}">
-${promoBadge}
 <img class="prod-img" src="/boutique/images/${encodeURIComponent(p.id)}" alt="${escapeHtml(p.title)}" loading="lazy">
 </a>
 <div class="prod-body">
@@ -1019,20 +1127,29 @@ function renderConfirmedSummary(summary: ConfirmedOrderSummary | undefined): str
     summary.discount_millimes > 0
       ? `<div class="summary-row"><span>Remise</span><strong dir="ltr">-${escapeHtml(formatMillimes(summary.discount_millimes))}</strong></div>`
       : "";
+  const pencilsRow =
+    summary.include_pencils || (summary.pencils_millimes ?? 0) > 0
+      ? `<div class="summary-row"><span>Boîte de 12 crayons</span><strong dir="ltr">+${escapeHtml(formatMillimes(summary.pencils_millimes ?? PENCILS_BUMP_MILLIMES))}</strong></div>`
+      : "";
   return `<div class="summary-list">
 ${tierRow}
 <div class="summary-row"><span>Sous-total</span><strong dir="ltr">${escapeHtml(formatMillimes(summary.subtotal_millimes))}</strong></div>
 ${discountRow}
+${pencilsRow}
 <div class="summary-row"><span>Livraison</span><strong dir="ltr">${escapeHtml(formatShippingLabel(summary.shipping_millimes))}</strong></div>
 <div class="summary-row total"><span>Total à payer</span><span dir="ltr">${escapeHtml(formatMillimes(summary.total_millimes))}</span></div>
 </div>`;
 }
 
-/** Public storefront catalog view (GET /boutique). */
-export function shopCatalogView(products: ShopProduct[], activeCategory: string | null): string {
+/** Public storefront catalog view (GET /boutique) with dynamic non-empty filters. */
+export function shopCatalogView(
+  products: ShopProduct[],
+  activeCategory: string | null,
+  availableCategories: readonly string[] = [],
+): string {
   const filterPills = [
     `<a class="pill${!activeCategory ? " active" : ""}" href="/boutique">Tous</a>`,
-    ...SHOP_CATEGORIES.map((cat) => {
+    ...availableCategories.map((cat) => {
       const label = SHOP_CATEGORY_LABELS[cat] ?? cat;
       const isCurrent = activeCategory === cat;
       return `<a class="pill${isCurrent ? " active" : ""}" href="/boutique?cat=${encodeURIComponent(cat)}">${escapeHtml(label)}</a>`;
@@ -1053,14 +1170,14 @@ ${activeCategory ? `<p class="empty-actions"><a class="btn secondary" href="/bou
     `<section class="catalog-hero">
 <h1><span class="hero-title-desktop">Nos Packs de Coloriage</span><span class="hero-title-mobile" aria-hidden="true">Boutique</span></h1>
 <p class="catalog-sub">5 planches A4 par pack sur papier épais 160g</p>
-<div class="offers-pill">Livraison 8 DT partout en Tunisie · Gratuite dès 44 DT (2 packs ou Pack 15 feuilles)</div>
+<div class="offers-pill">${escapeHtml(STOREFRONT_SHIPPING_BENEFIT_COPY)}</div>
 </section>
 <nav class="filters" aria-label="Filtrer par catégorie">${filterPills}</nav>
 ${content}
 <section class="bundle-banner">
 <div>
 <h2>Composer mon pack sur mesure</h2>
-<p>Choisissez vos illustrations feuille par feuille : Pack 5 (18 DT), Pack 10 (29 DT) ou Pack 15 (45 DT · livraison offerte).</p>
+<p>Pack 5 (24 DT), Pack 10 (36 DT) ou Pack 15 (49 DT · livraison offerte).</p>
 </div>
 <a class="btn primary" href="/boutique/pack-sur-mesure">Composer mon pack sur mesure</a>
 </section>`,
@@ -1068,7 +1185,7 @@ ${content}
   );
 }
 
-/** Public 2-column product detail + zero-JS gallery + COD checkout + single DM block. */
+/** Public 2-column product detail + zero-JS gallery + COD checkout + pencils bump. */
 export function shopProductView(params: {
   product: ShopProduct;
   images?: ShopProductImage[];
@@ -1105,6 +1222,7 @@ export function shopProductView(params: {
   const priceLabel = formatMillimes(product.price_millimes);
   const qtyVal = v.quantity && /^\d+$/.test(v.quantity) ? v.quantity : "1";
   const qtyNum = Math.min(20, Math.max(1, Number(qtyVal) || 1));
+  const includePencils = Boolean(v.include_pencils);
 
   // Server-computed preview totals matching create_shop_order() pricing rules.
   const previewSubtotal = product.price_millimes * qtyNum;
@@ -1115,7 +1233,8 @@ export function shopProductView(params: {
     (product.format === "Pack" && qtyNum >= 2) || previewNet >= FREE_SHIPPING_THRESHOLD_MILLIMES
       ? 0
       : DEFAULT_SHIPPING_MILLIMES;
-  const previewTotal = previewNet + previewShipping;
+  const previewPencils = includePencils ? PENCILS_BUMP_MILLIMES : 0;
+  const previewTotal = previewNet + previewPencils + previewShipping;
 
   const confirmedBanner = params.confirmedRef
     ? `<div class="notice ok">
@@ -1137,7 +1256,10 @@ ${renderConfirmedSummary(params.confirmedSummary)}
     ),
   ].join("");
 
-  const waDmUrl = buildShopDmWhatsAppUrl(product);
+  const waDmUrl = buildShopDmWhatsAppUrl(product, {
+    quantity: qtyNum,
+    includePencils,
+  });
   const igDmUrl = buildShopInstagramUrl();
   const dmSection =
     waDmUrl || igDmUrl
@@ -1164,19 +1286,21 @@ ${igDmUrl ? `<a class="btn ig" href="${escapeHtml(igDmUrl)}" target="_blank" rel
 
   const packTiersHtml =
     product.format === "Pack"
-      ? `<table class="pack-tiers" aria-label="Paliers et livraison">
+      ? `<table class="pack-tiers" aria-label="Offres multi-packs">
 <tbody>
-<tr><td>1 pack</td><td>${product.price_millimes >= FREE_SHIPPING_THRESHOLD_MILLIMES ? "Livraison GRATUITE" : `+ ${formatMillimes(DEFAULT_SHIPPING_MILLIMES)} livraison`}</td></tr>
-<tr><td>2 packs</td><td>Livraison GRATUITE</td></tr>
-<tr><td>3+ packs</td><td>-10 % + Livraison GRATUITE</td></tr>
+<tr><td>2 packs</td><td>Livraison offerte</td></tr>
+<tr><td>3+ packs</td><td>-10 % + Livraison offerte</td></tr>
 </tbody>
 </table>`
-      : `<p class="shipping-hint">${escapeHtml(UNIFIED_SHIPPING_RULE_COPY)}.</p>`;
+      : `<p class="shipping-hint">${escapeHtml(STOREFRONT_SHIPPING_BENEFIT_COPY)}.</p>`;
 
   const previewDiscountRow =
     previewDiscount > 0
       ? `<div class="recap-row"><span>Remise (-10 %)</span><strong dir="ltr">-${escapeHtml(formatMillimes(previewDiscount))}</strong></div>`
       : "";
+  const previewPencilsRow = includePencils
+    ? `<div class="recap-row"><span>Boîte de 12 crayons</span><strong dir="ltr">+${escapeHtml(formatMillimes(PENCILS_BUMP_MILLIMES))}</strong></div>`
+    : "";
 
   return layout(
     `${product.title} — Boutique Athar`,
@@ -1202,14 +1326,6 @@ ${packCountBadge}
 ${product.description ? `<p class="detail-desc" dir="auto">${escapeHtml(product.description)}</p>` : ""}
 <p class="cod-note"><strong>Paiement à la livraison (COD)</strong> — Confirmation par téléphone/WhatsApp avant expédition.</p>
 ${packTiersHtml}
-
-<div class="recap-box">
-<div class="recap-row"><span>Sous-total (${escapeHtml(qtyNum)} × ${escapeHtml(priceLabel)})</span><strong dir="ltr">${escapeHtml(formatMillimes(previewSubtotal))}</strong></div>
-${previewDiscountRow}
-<div class="recap-row"><span>Livraison</span><strong dir="ltr">${escapeHtml(formatShippingLabel(previewShipping))}</strong></div>
-<div class="recap-row total"><span>Total</span><span dir="ltr">${escapeHtml(formatMillimes(previewTotal))}</span></div>
-<p class="recap-note">Total recalculé automatiquement selon la quantité choisie ci-dessous.</p>
-</div>
 
 <h2 class="form-heading">Commander cet article</h2>
 <form method="post" action="/boutique/${encodeURIComponent(product.id)}">
@@ -1248,6 +1364,23 @@ ${previewDiscountRow}
 <textarea id="notes" name="notes" dir="auto" maxlength="300" rows="2" placeholder="Horaire souhaité ou précision de livraison…">${escapeHtml(v.notes ?? "")}</textarea>
 </div>
 
+<label class="bump-card" for="include_pencils">
+<input class="bump-checkbox" id="include_pencils" name="include_pencils" type="checkbox" value="1"${includePencils ? " checked" : ""}>
+<span class="bump-copy">
+<span class="bump-title">Ajouter une boîte de 12 crayons de couleur (+6 DT)</span>
+<span class="bump-sub">Prêt à colorier dès réception</span>
+</span>
+</label>
+
+<div class="recap-box">
+<div class="recap-row"><span>Sous-total (${escapeHtml(qtyNum)} × ${escapeHtml(priceLabel)})</span><strong dir="ltr">${escapeHtml(formatMillimes(previewSubtotal))}</strong></div>
+${previewDiscountRow}
+${previewPencilsRow}
+<div class="recap-row"><span>Livraison</span><strong class="${previewShipping === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(previewShipping === 0 ? "Offerte" : formatMillimes(previewShipping))}</strong></div>
+<div class="recap-row total"><span>Total à la livraison</span><span dir="ltr">${escapeHtml(formatMillimes(previewTotal))}</span></div>
+<p class="recap-note">Recalculé automatiquement selon la quantité et l'option crayons choisie.</p>
+</div>
+
 <button type="submit" class="btn primary full">Confirmer ma commande (Paiement à la livraison)</button>
 </form>
 ${dmSection}
@@ -1274,6 +1407,7 @@ export function shopCustomBundleView(params: {
   const v = params.values ?? {};
   const quantities = v.quantities ?? {};
   const selectedFormat = v.bundle_format || "A4";
+  const includePencils = Boolean(v.include_pencils);
   const selectedPackSize =
     getCustomBundleTierBySize(v.pack_size ?? DEFAULT_CUSTOM_PACK_SIZE)?.size ??
     DEFAULT_CUSTOM_PACK_SIZE;
@@ -1285,7 +1419,8 @@ export function shopCustomBundleView(params: {
     .map((s) => ({ title: s.title, quantity: quantities[s.image_id] ?? 0 }));
   const initialCount = initialSelected.reduce((acc, it) => acc + it.quantity, 0);
   const initialRemaining = activeTier.size - initialCount;
-  const initialTotal = activeTier.priceMillimes + activeTier.shippingMillimes;
+  const initialPencils = includePencils ? PENCILS_BUMP_MILLIMES : 0;
+  const initialTotal = activeTier.priceMillimes + initialPencils + activeTier.shippingMillimes;
 
   const confirmedBanner = params.confirmedRef
     ? `<div class="notice ok">
@@ -1315,6 +1450,7 @@ ${renderConfirmedSummary(params.confirmedSummary)}
     format: selectedFormat,
     tier: activeTier,
     items: initialSelected,
+    includePencils,
   });
 
   const dmSection = waDmUrl
@@ -1329,25 +1465,28 @@ ${renderConfirmedSummary(params.confirmedSummary)}
   const tierCardsHtml = CUSTOM_BUNDLE_TIERS.map((tier) => {
     const isSelected = tier.size === activeTier.size;
     const badgeHtml = tier.badge
-      ? `<span class="tier-badge ${tier.shippingMillimes === 0 ? "free" : "gold"}">${escapeHtml(tier.badge)}</span>`
+      ? `<span class="tier-badge ${tier.freeShipping ? "free" : "gold"}">${escapeHtml(tier.badge)}</span>`
       : "";
-    const shipClass = tier.shippingMillimes === 0 ? "tier-ship free" : "tier-ship";
     return `<label class="tier-card${isSelected ? " is-selected" : ""}" data-tier-size="${tier.size}">
 <input class="tier-radio" type="radio" name="pack_size" value="${tier.size}"${isSelected ? " checked" : ""}>
-<span class="tier-top">
-<span class="tier-name">${escapeHtml(tier.name)}</span>
-${badgeHtml}
-</span>
+<span class="tier-badge-slot">${badgeHtml}</span>
+<span class="tier-name"><span class="tier-name-desktop">${escapeHtml(tier.name)}</span><span class="tier-name-mobile">${escapeHtml(tier.shortName)}</span></span>
 <span class="tier-count">${escapeHtml(tier.size)} feuilles</span>
 <span class="tier-price" dir="ltr">${escapeHtml(formatMillimes(tier.priceMillimes))}</span>
-<span class="${shipClass}">${escapeHtml(tier.shippingNote)}</span>
 </label>`;
   }).join("");
 
-  const universeFiltersHtml = BUNDLE_UNIVERSES.map((u, idx) => {
-    const isAll = idx === 0;
-    return `<button type="button" class="univ-pill${isAll ? " active" : ""}" data-universe="${escapeHtml(u.key)}" aria-pressed="${isAll ? "true" : "false"}">${escapeHtml(u.label)}</button>`;
-  }).join("");
+  // Show only "Tous" + universes that actually have >= 1 active sheet.
+  const presentUniverses = new Set(sheets.map((s) => s.universe));
+  const activeUniverses = BUNDLE_UNIVERSES.filter(
+    (u) => u.key === "all" || presentUniverses.has(u.key),
+  );
+  const universeFiltersHtml = activeUniverses
+    .map((u, idx) => {
+      const isAll = idx === 0;
+      return `<button type="button" class="univ-pill${isAll ? " active" : ""}" data-universe="${escapeHtml(u.key)}" aria-pressed="${isAll ? "true" : "false"}">${escapeHtml(u.label)}</button>`;
+    })
+    .join("");
 
   const initialProgressText =
     initialRemaining > 0
@@ -1355,6 +1494,14 @@ ${badgeHtml}
       : initialRemaining === 0
         ? `${activeTier.size} / ${activeTier.size} feuilles choisies — Pack complet, prêt à commander`
         : `${initialCount} / ${activeTier.size} feuilles choisies — retirez ${Math.abs(initialRemaining)} ${Math.abs(initialRemaining) > 1 ? "feuilles" : "feuille"} en trop`;
+
+  const mobileBtnDisabled = initialRemaining !== 0;
+  const mobileBtnLabel =
+    initialRemaining > 0
+      ? `Encore ${initialRemaining}`
+      : initialRemaining < 0
+        ? `Retirer ${Math.abs(initialRemaining)}`
+        : "Valider";
 
   const body =
     sheets.length === 0
@@ -1375,12 +1522,10 @@ ${badgeHtml}
 <section class="card">
 <span class="step-kicker">Étape 1</span>
 <h2 class="step-heading">Format et taille du pack</h2>
-<p class="step-sub">Choisissez votre format de papier et le nombre de feuilles. Le prix dépend uniquement du palier choisi.</p>
 
 <div class="format-bar">
 <div class="format-select-wrap">
-<label for="bundle_format">Format du papier</label>
-<select id="bundle_format" name="bundle_format" required>${formatOptions}</select>
+<select id="bundle_format" name="bundle_format" aria-label="Format du papier" required>${formatOptions}</select>
 </div>
 <span class="paper-chip">Papier épais 160g</span>
 </div>
@@ -1397,7 +1542,7 @@ ${tierCardsHtml}
 <section class="card">
 <span class="step-kicker">Étape 2</span>
 <h2 class="step-heading">Choisissez vos illustrations feuille par feuille</h2>
-<p class="step-sub">Composez librement votre sélection — vous pouvez prendre plusieurs exemplaires d'une même illustration (ex. ×2 pour colorier à deux).</p>
+<p class="step-sub">Plusieurs exemplaires d'une même planche autorisés (ex. ×2 pour colorier à deux).</p>
 
 <div class="univ-bar" role="group" aria-label="Filtrer par univers">
 ${universeFiltersHtml}
@@ -1450,9 +1595,18 @@ ${initialSelected
 </ul>
 </div>
 
+<label class="bump-card" for="include_pencils">
+<input class="bump-checkbox" id="include_pencils" name="include_pencils" type="checkbox" value="1"${includePencils ? " checked" : ""}>
+<span class="bump-copy">
+<span class="bump-title">Ajouter une boîte de 12 crayons de couleur (+6 DT)</span>
+<span class="bump-sub">Prêt à colorier dès réception</span>
+</span>
+</label>
+
 <div class="recap-box">
 <div class="recap-row"><span id="summary-tier-label">${escapeHtml(activeTier.name)} (${escapeHtml(activeTier.size)} feuilles)</span><strong id="summary-subtotal" dir="ltr">${escapeHtml(formatMillimes(activeTier.priceMillimes))}</strong></div>
-<div class="recap-row"><span>Livraison</span><strong id="summary-shipping" class="${activeTier.shippingMillimes === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(activeTier.shippingMillimes === 0 ? "Gratuite (0 DT)" : formatMillimes(activeTier.shippingMillimes))}</strong></div>
+<div id="summary-pencils-row" class="recap-row"${includePencils ? "" : " hidden"}><span>Boîte de 12 crayons</span><strong dir="ltr">+6 DT</strong></div>
+<div class="recap-row"><span>Livraison</span><strong id="summary-shipping" class="${activeTier.shippingMillimes === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(activeTier.shippingMillimes === 0 ? "Offerte (0 DT)" : formatMillimes(activeTier.shippingMillimes))}</strong></div>
 <div class="recap-row total"><span>Total à la livraison</span><span id="summary-total" dir="ltr">${escapeHtml(formatMillimes(initialTotal))}</span></div>
 </div>
 
@@ -1477,7 +1631,7 @@ ${initialSelected
 <textarea id="notes" name="notes" dir="auto" maxlength="300" rows="2" placeholder="Précisions pour la préparation ou la livraison…">${escapeHtml(v.notes ?? "")}</textarea>
 </div>
 
-<button id="bundle-submit-btn" type="submit" class="btn primary full">Commander mon pack sur mesure (Paiement à la livraison)</button>
+<button id="bundle-submit-btn" type="submit" class="btn primary full"${initialRemaining !== 0 ? " disabled" : ""}>${initialRemaining > 0 ? `Ajoutez encore ${initialRemaining} ${initialRemaining > 1 ? "feuilles" : "feuille"}` : initialRemaining < 0 ? `Retirez ${Math.abs(initialRemaining)} ${Math.abs(initialRemaining) > 1 ? "feuilles" : "feuille"} en trop` : "Commander mon pack sur mesure (Paiement à la livraison)"}</button>
 ${dmSection}
 </aside>
 </div>
@@ -1491,7 +1645,7 @@ ${dmSection}
 </div>
 <progress id="mobile-bundle-progress" class="pack-progress" value="${escapeHtml(Math.min(initialCount, activeTier.size))}" max="${escapeHtml(activeTier.size)}"></progress>
 </div>
-<a class="mobile-bar-btn" href="#bundle-summary">Valider</a>
+<button id="mobile-bar-btn" type="button" class="mobile-bar-btn"${mobileBtnDisabled ? " disabled" : ""}>${escapeHtml(mobileBtnLabel)}</button>
 </div>
 
 <div id="upsell-toast" class="upsell-toast" role="status" aria-live="polite" hidden>
@@ -1508,8 +1662,8 @@ ${dmSection}
     `${renderBackPill("/boutique", "Retour à la boutique")}
 <section class="byop-hero">
 <h1>Composer mon pack sur mesure</h1>
-<p>Composez votre propre pack feuille par feuille parmi nos illustrations sur papier épais 160g, livré partout en Tunisie.</p>
-<div class="offers-pill">${escapeHtml(UNIFIED_SHIPPING_RULE_COPY)}</div>
+<p>Composez votre propre pack feuille par feuille parmi nos illustrations sur papier épais 160g.</p>
+<div class="offers-pill">${escapeHtml(STOREFRONT_SHIPPING_BENEFIT_COPY)}</div>
 </section>
 ${confirmedBanner}
 ${errBanner}

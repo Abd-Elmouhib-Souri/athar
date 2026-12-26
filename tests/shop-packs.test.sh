@@ -241,13 +241,15 @@ assert_status "GET /boutique/pack-sur-mesure returns 200" "200"
 assert_header_contains "Custom bundle page sets strict CSP script-src 'self'" "content-security-policy" "script-src 'self'"
 assert_header_contains "Custom bundle page sets X-Frame-Options: DENY" "x-frame-options" "DENY"
 assert_body_contains "Custom bundle page loads external bundle-builder.js" 'src="/shop/bundle-builder.js"'
-assert_body_contains "Custom bundle renders Pack Découverte (5 feuilles — 18 DT)" "Pack Découverte"
-assert_body_contains "Custom bundle renders Pack Duo (10 feuilles — 29 DT)" "Pack Duo"
-assert_body_contains "Custom bundle renders Pack Atelier (15 feuilles — 45 DT)" "Pack Atelier"
+assert_body_contains "Custom bundle renders Pack Découverte (5 feuilles — 24 DT)" "24 DT"
+assert_body_contains "Custom bundle renders Pack Duo (10 feuilles — 36 DT)" "36 DT"
+assert_body_contains "Custom bundle renders Pack Atelier (15 feuilles — 49 DT)" "49 DT"
+assert_body_not_contains "Custom bundle hides +8 DT shipping copy on tier cards" "+ 8 DT livraison"
 assert_body_contains "Custom bundle renders universe filter Velours" "Velours"
 assert_body_contains "Custom bundle renders universe filter Café & Chill" "Café &amp; Chill"
-assert_body_contains "Custom bundle renders universe filter Cozy" "Cozy"
-assert_body_contains "Custom bundle renders universe filter Éducatif" "Éducatif"
+assert_body_not_contains "Custom bundle hides empty universe filter Éducatif" 'data-universe="educatif"'
+assert_body_contains "Custom bundle renders 12-pencils order bump checkbox" 'name="include_pencils"'
+assert_body_contains "Custom bundle renders disabled mobile CTA initially" 'id="mobile-bar-btn" type="button" class="mobile-bar-btn" disabled'
 assert_body_contains "Custom bundle displays individual sheet title Porte Sidi Bou" "Porte Sidi Bou"
 assert_body_contains "Custom bundle renders sheet input for Porte Sidi Bou" "name=\"sheet_${IMG_2_ID}\""
 
@@ -291,19 +293,19 @@ http_request POST "/boutique/pack-sur-mesure" \
   -d "csrf_token=${BUNDLE_CSRF_TOKEN}&website=&bundle_format=A4&pack_size=15&sheet_${IMG_2_ID}=10&sheet_${SECOND_SHEET_ID}=6&customer_name=Sami+Tunis&customer_phone=22444555&governorate=Tunis&address=10+Rue+Test"
 assert_status "Overflow Pack 15 (16/15 sheets) rejected (400)" "400"
 
-# 5c. Valid Pack Découverte (5 sheets -> 18 DT + 8 DT shipping = 26 DT).
+# 5c. Valid Pack Découverte (5 sheets -> 24 DT + 6 DT crayons + 8 DT shipping = 38 DT).
 fetch_bundle_csrf
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
   -H "Cookie: athar_shop_csrf=${BUNDLE_CSRF_COOKIE}" \
   --data-urlencode "csrf_token=${BUNDLE_CSRF_TOKEN}" \
-  -d "website=&bundle_format=A4&pack_size=5&sheet_${IMG_2_ID}=3&sheet_${SECOND_SHEET_ID}=2" \
+  -d "website=&bundle_format=A4&pack_size=5&include_pencils=1&sheet_${IMG_2_ID}=3&sheet_${SECOND_SHEET_ID}=2" \
   --data-urlencode "customer_name=Salma Ben Salah" \
   --data-urlencode "customer_phone=22 666 777" \
   --data-urlencode "governorate=Sousse" \
   --data-urlencode "address=25 Boulevard Corniche" \
   --data-urlencode "notes=Livraison apres 14h"
-assert_status "Valid Pack 5 custom bundle order returns 303" "303"
+assert_status "Valid Pack 5 + pencils custom bundle order returns 303" "303"
 assert_header_contains "Pack 5 redirects to ?ordered=1&ref=ATH-" "location" "?ordered=1&ref=ATH-"
 
 BUNDLE_REF="$(
@@ -319,11 +321,12 @@ fi
 http_request GET "/boutique/pack-sur-mesure?ordered=1&ref=${BUNDLE_REF}"
 assert_status "Pack 5 confirmation page returns 200" "200"
 assert_body_contains "Pack 5 confirmation shows reference" "${BUNDLE_REF}"
-assert_body_contains "Pack 5 confirmation shows 18 DT subtotal" "18 DT"
+assert_body_contains "Pack 5 confirmation shows 24 DT subtotal" "24 DT"
+assert_body_contains "Pack 5 confirmation shows +6 DT pencils bump" "+6 DT"
 assert_body_contains "Pack 5 confirmation shows 8 DT shipping" "8 DT"
-assert_body_contains "Pack 5 confirmation shows 26 DT total" "26 DT"
+assert_body_contains "Pack 5 confirmation shows 38 DT total" "38 DT"
 
-# 5d. Valid Pack Atelier (15 sheets -> 45 DT + GRATUITE shipping = 45 DT).
+# 5d. Valid Pack Atelier (15 sheets -> 49 DT + GRATUITE shipping = 49 DT).
 fetch_bundle_csrf
 http_request POST "/boutique/pack-sur-mesure" \
   -H "Origin: ${TEST_BASE_URL}" \
@@ -343,16 +346,17 @@ BUNDLE_15_REF="$(
 http_request GET "/boutique/pack-sur-mesure?ordered=1&ref=${BUNDLE_15_REF}"
 assert_status "Pack 15 confirmation page returns 200" "200"
 assert_body_contains "Pack 15 confirmation shows GRATUITE shipping" "GRATUITE"
-assert_body_contains "Pack 15 confirmation shows 45 DT total" "45 DT"
+assert_body_contains "Pack 15 confirmation shows 49 DT total" "49 DT"
 
-# 6. Admin displays custom bundle with tier, sheets & WhatsApp link; transitions status.
+# 6. Admin displays custom bundle with tier, pencils badge & WhatsApp link; transitions status.
 http_request GET "/admin" \
   -H "Cookie: athar_admin=${ADMIN_COOKIE_VAL}"
 assert_status "GET /admin displays custom bundle section (200)" "200"
 assert_body_contains "Admin renders Packs sur mesure (COD) heading" "Packs sur mesure (COD)"
 assert_body_contains "Admin displays Pack 5 reference" "${BUNDLE_REF}"
-assert_body_contains "Admin displays 26 DT total for Pack 5" "26 DT"
-assert_body_contains "Admin displays 45 DT total for Pack 15" "45 DT"
+assert_body_contains "Admin displays 38 DT total for Pack 5 + pencils" "38 DT"
+assert_body_contains "Admin displays 12-pencils badge on Pack 5" "Boîte de 12 crayons (+6 DT)"
+assert_body_contains "Admin displays 49 DT total for Pack 15" "49 DT"
 assert_body_contains "Admin displays WhatsApp confirm link for bundle" "https://wa.me/21622666777?text="
 
 BUNDLE_ID="$(

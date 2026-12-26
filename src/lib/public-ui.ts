@@ -22,15 +22,16 @@ const ATHAR_WATERMARK_SVG = `<svg class="wm-glyph" viewBox="0 0 44 44" width="34
 const ICON_ARROW_LEFT = `<svg class="back-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>`;
 
 const BRAND_LOGO_IMG = `<img src="/brand/logo.png" alt="Athar" class="brand-logo" decoding="async" />`;
+const BRAND_LOGO_LIGHT_IMG = `<img src="/brand/logo-light.png" alt="Athar" class="brand-logo footer-brand-logo" decoding="async" />`;
 
 /**
  * Renders the official transparent PNG Athar logo. On dark backgrounds
- * ("light" variant, e.g. Noir Encre footer), wraps it in a Blanc Coton badge
- * so both Noir Encre and Or Sable remain crisp without color inversion.
+ * ("light" variant, e.g. Noir Encre footer), renders the transparent
+ * Blanc Coton + Or Sable variant directly with no rectangular box.
  */
 export function renderBrandLockup(variant: "dark" | "light" = "dark"): string {
   if (variant === "light") {
-    return `<span class="footer-brand-badge">${BRAND_LOGO_IMG}</span>`;
+    return BRAND_LOGO_LIGHT_IMG;
   }
   return BRAND_LOGO_IMG;
 }
@@ -106,15 +107,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   max-width:100%;
   object-fit:contain;
 }
-.footer-brand-badge{
-  display:inline-flex;
-  align-items:center;
-  background:var(--athar-surface);
-  padding:6px 12px;
-  border-radius:10px;
-}
-.footer-brand-badge .brand-logo{
-  height:28px;
+.footer-brand-logo{
+  height:30px;
 }
 .pub-nav{
   position:sticky;
@@ -445,8 +439,8 @@ export function renderPublicFooter(): string {
 <h2>Service Client</h2>
 <ul class="foot-list">
 <li>Paiement à la livraison (COD)</li>
-<li>Livraison 8 DT · Gratuite dès 44 DT</li>
-<li>2 packs ou Pack 15 feuilles</li>
+<li>Livraison offerte dès le 2ᵉ pack ou Pack 15 feuilles</li>
+<li>Confirmation téléphonique avant envoi</li>
 </ul>
 </div>
 <div class="foot-col">

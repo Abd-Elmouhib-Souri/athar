@@ -6,34 +6,36 @@
   var root = document.getElementById("bundle-builder-root");
   if (!root) return;
 
+  var PENCILS_PRICE = 6000;
+
   var TIERS = {
     5: {
       size: 5,
       code: "decouverte",
       name: "Pack Découverte",
-      price: 18000,
+      price: 24000,
       shipping: 8000,
       nextSize: 10,
       nextLabel: "Passer au Pack 10",
       upsellText:
-        "Pack 5 feuilles complet ! Passez au Pack Duo (10 feuilles — 29 DT) ou retirez une planche.",
+        "Pack 5 feuilles complet ! Passez au Pack Duo (10 feuilles — 36 DT) ou retirez une planche.",
     },
     10: {
       size: 10,
       code: "duo",
       name: "Pack Duo",
-      price: 29000,
+      price: 36000,
       shipping: 8000,
       nextSize: 15,
       nextLabel: "Passer au Pack 15",
       upsellText:
-        "Pack 10 feuilles complet ! Passez au Pack Atelier (15 feuilles — 45 DT, livraison offerte) ou retirez une planche.",
+        "Pack 10 feuilles complet ! Passez au Pack Atelier (15 feuilles — 49 DT, livraison offerte) ou retirez une planche.",
     },
     15: {
       size: 15,
       code: "atelier",
       name: "Pack Atelier",
-      price: 45000,
+      price: 49000,
       shipping: 0,
       nextSize: null,
       nextLabel: "",
@@ -44,6 +46,7 @@
 
   var waDigits = (root.getAttribute("data-wa-digits") || "").trim();
   var formatSelect = document.getElementById("bundle_format");
+  var pencilsCheckbox = document.getElementById("include_pencils");
   var tierRadios = Array.prototype.slice.call(
     root.querySelectorAll('input[name="pack_size"]'),
   );
@@ -66,11 +69,14 @@
   var mobileProgressBar = document.getElementById("mobile-bundle-progress");
   var mobileProgressLabel = document.getElementById("mobile-progress-label");
   var mobileTotalLabel = document.getElementById("mobile-total-label");
+  var mobileBarBtn = document.getElementById("mobile-bar-btn");
+  var summarySection = document.getElementById("bundle-summary");
 
   var selectedListEl = document.getElementById("selected-items-list");
   var selectedEmptyEl = document.getElementById("selected-items-empty");
   var summaryTierEl = document.getElementById("summary-tier-label");
   var summarySubtotalEl = document.getElementById("summary-subtotal");
+  var summaryPencilsRow = document.getElementById("summary-pencils-row");
   var summaryShippingEl = document.getElementById("summary-shipping");
   var summaryTotalEl = document.getElementById("summary-total");
   var submitBtn = document.getElementById("bundle-submit-btn");
@@ -78,6 +84,7 @@
 
   var state = {
     packSize: 10,
+    includePencils: Boolean(pencilsCheckbox && pencilsCheckbox.checked),
     activeUniverse: "all",
     quantities: {},
     sheetsById: {},
@@ -95,7 +102,7 @@
   }
 
   function formatShipping(m) {
-    return m <= 0 ? "Gratuite (0 DT)" : formatMillimes(m);
+    return m <= 0 ? "Offerte (0 DT)" : formatMillimes(m);
   }
 
   // Hydrate initial state from server-rendered DOM.
@@ -170,7 +177,8 @@
     var tier = TIERS[state.packSize] || TIERS[10];
     var fmt = formatSelect ? formatSelect.value : "A4";
     var items = getSelectedItems();
-    var total = tier.price + tier.shipping;
+    var pencilsCost = state.includePencils ? PENCILS_PRICE : 0;
+    var total = tier.price + pencilsCost + tier.shipping;
     var lines = [
       "Bonjour Athar ! Je souhaite commander un pack sur mesure :",
       "- Palier : " + tier.name + " (" + tier.size + " feuilles — " + formatMillimes(tier.price) + ")",
@@ -184,7 +192,10 @@
     } else {
       lines.push("- Illustrations : à définir ensemble");
     }
-    lines.push("- Livraison : " + (tier.shipping <= 0 ? "Gratuite (0 DT)" : formatMillimes(tier.shipping)));
+    if (state.includePencils) {
+      lines.push("- Option : Boîte de 12 crayons de couleur (+6 DT)");
+    }
+    lines.push("- Livraison : " + (tier.shipping <= 0 ? "Offerte (0 DT)" : formatMillimes(tier.shipping)));
     lines.push("- Total à la livraison : " + formatMillimes(total));
     return buildWhatsAppHref(lines.join("\n"));
   }
@@ -308,6 +319,7 @@
     var target = tier.size;
     var remaining = target - total;
     var items = getSelectedItems();
+    var pencilsCost = state.includePencils ? PENCILS_PRICE : 0;
 
     // Update tier cards active state.
     tierCards.forEach(function (card) {
@@ -359,16 +371,11 @@
         remaining +
         (remaining > 1 ? " feuilles" : " feuille") +
         " pour valider";
-      mobileMsg =
-        total +
-        " / " +
-        target +
-        " feuilles · encore " +
-        remaining;
+      mobileMsg = total + " / " + target + " feuilles";
     } else if (remaining === 0) {
       statusMsg =
         target + " / " + target + " feuilles choisies — Pack complet, prêt à commander";
-      mobileMsg = target + " / " + target + " feuilles · Pack prêt";
+      mobileMsg = target + " / " + target + " · Pack complet";
     } else {
       var excess = Math.abs(remaining);
       statusMsg =
@@ -407,12 +414,13 @@
     // Selected illustrations list.
     renderSelectedList(items);
 
-    // Pricing breakdown.
-    var grandTotal = tier.price + tier.shipping;
+    // Pricing breakdown (pencils never unlock free shipping).
+    var grandTotal = tier.price + pencilsCost + tier.shipping;
     if (summaryTierEl) {
       summaryTierEl.textContent = tier.name + " (" + tier.size + " feuilles)";
     }
     if (summarySubtotalEl) summarySubtotalEl.textContent = formatMillimes(tier.price);
+    if (summaryPencilsRow) summaryPencilsRow.hidden = !state.includePencils;
     if (summaryShippingEl) {
       summaryShippingEl.textContent = formatShipping(tier.shipping);
       summaryShippingEl.classList.toggle("is-free", tier.shipping <= 0);
@@ -420,7 +428,7 @@
     if (summaryTotalEl) summaryTotalEl.textContent = formatMillimes(grandTotal);
     if (mobileTotalLabel) mobileTotalLabel.textContent = formatMillimes(grandTotal);
 
-    // Dynamic submit CTA button.
+    // Dynamic submit CTA button & mobile fixed bottom button.
     if (submitBtn) {
       if (remaining > 0) {
         submitBtn.disabled = true;
@@ -437,6 +445,19 @@
         submitBtn.disabled = false;
         submitBtn.textContent =
           "Commander mon pack sur mesure (Paiement à la livraison)";
+      }
+    }
+
+    if (mobileBarBtn) {
+      if (remaining > 0) {
+        mobileBarBtn.disabled = true;
+        mobileBarBtn.textContent = "Encore " + remaining;
+      } else if (remaining < 0) {
+        mobileBarBtn.disabled = true;
+        mobileBarBtn.textContent = "Retirer " + Math.abs(remaining);
+      } else {
+        mobileBarBtn.disabled = false;
+        mobileBarBtn.textContent = "Valider";
       }
     }
 
@@ -493,6 +514,20 @@
 
   if (formatSelect) {
     formatSelect.addEventListener("change", renderAll);
+  }
+
+  if (pencilsCheckbox) {
+    pencilsCheckbox.addEventListener("change", function () {
+      state.includePencils = Boolean(pencilsCheckbox.checked);
+      renderAll();
+    });
+  }
+
+  if (mobileBarBtn && summarySection) {
+    mobileBarBtn.addEventListener("click", function () {
+      if (mobileBarBtn.disabled) return;
+      summarySection.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   if (upsellCloseBtn) {
