@@ -249,6 +249,11 @@ assert_body_contains "Custom bundle renders universe filter Velours" "Velours"
 assert_body_contains "Custom bundle renders universe filter Café & Chill" "Café &amp; Chill"
 assert_body_not_contains "Custom bundle hides empty universe filter Éducatif" 'data-universe="educatif"'
 assert_body_contains "Custom bundle renders 12-pencils order bump checkbox" 'name="include_pencils"'
+assert_body_contains "Custom bundle uses non-breaking space in (+6 DT) label" '(+6&nbsp;DT)'
+assert_body_contains "Custom bundle hides pencils recap row by default" 'id="summary-pencils-row" class="recap-row is-hidden" hidden'
+assert_body_contains "Custom bundle displays Livraison gratuite badge on Pack Atelier" "Livraison gratuite"
+assert_body_not_contains "Custom bundle uses gratuite instead of offerte for shipping" "livraison offerte"
+assert_body_not_contains "Custom bundle avoids capitalized Livraison offerte" "Livraison offerte"
 assert_body_contains "Custom bundle renders disabled mobile CTA initially" 'id="mobile-bar-btn" type="button" class="mobile-bar-btn" disabled'
 assert_body_contains "Custom bundle displays individual sheet title Porte Sidi Bou" "Porte Sidi Bou"
 assert_body_contains "Custom bundle renders sheet input for Porte Sidi Bou" "name=\"sheet_${IMG_2_ID}\""

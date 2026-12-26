@@ -439,7 +439,7 @@ export function renderPublicFooter(): string {
 <h2>Service Client</h2>
 <ul class="foot-list">
 <li>Paiement à la livraison (COD)</li>
-<li>Livraison offerte dès le 2ᵉ pack ou Pack 15 feuilles</li>
+<li>Livraison gratuite dès le 2ᵉ pack ou Pack 15 feuilles</li>
 <li>Confirmation téléphonique avant envoi</li>
 </ul>
 </div>

@@ -84,7 +84,7 @@ export const CUSTOM_BUNDLE_TIERS: readonly CustomBundleTier[] = [
     size: 15,
     name: "Pack Atelier",
     shortName: "Pack 15",
-    badge: "Livraison offerte",
+    badge: "Livraison gratuite",
     priceMillimes: 49000,
     shippingMillimes: 0,
     freeShipping: true,
@@ -164,9 +164,9 @@ export const FREE_SHIPPING_THRESHOLD_MILLIMES = 44000;
 
 /** Benefit-oriented storefront shipping banner copy (no "8 DT" friction). */
 export const STOREFRONT_SHIPPING_BENEFIT_COPY =
-  "Livraison offerte dès le 2ᵉ pack (ou Pack 15 feuilles)";
+  "Livraison gratuite dès le 2ᵉ pack (ou Pack 15 feuilles)";
 
-/** Formats COD shipping fee for checkout & admin: 0 -> "Offerte (GRATUITE)", 8000 -> "8 DT". */
+/** Formats COD shipping fee for checkout & admin: 0 -> "GRATUITE", 8000 -> "8 DT". */
 export function formatShippingLabel(shippingMillimes: number): string {
   return shippingMillimes <= 0 ? "GRATUITE" : formatMillimes(shippingMillimes);
 }
@@ -252,7 +252,7 @@ export function buildShopDmWhatsAppUrl(
   if (opts?.includePencils) {
     lines.push(`+ Option : ${PENCILS_BUMP_LABEL}`);
   }
-  lines.push(`Livraison : ${shipping === 0 ? "Offerte" : formatMillimes(shipping)}`);
+  lines.push(`Livraison : ${shipping === 0 ? "Gratuite" : formatMillimes(shipping)}`);
   lines.push(`Total à la livraison : ${formatMillimes(total)}`);
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
@@ -334,7 +334,7 @@ export function buildCustomBundleDmWhatsAppUrl(opts?: {
   if (opts.includePencils) {
     lines.push(`- Option : ${PENCILS_BUMP_LABEL}`);
   }
-  lines.push(`- Livraison : ${opts.tier.shippingMillimes === 0 ? "Offerte" : formatMillimes(opts.tier.shippingMillimes)}`);
+  lines.push(`- Livraison : ${opts.tier.shippingMillimes === 0 ? "Gratuite" : formatMillimes(opts.tier.shippingMillimes)}`);
   lines.push(`- Total à la livraison : ${formatMillimes(total)}`);
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`;
 }

@@ -112,7 +112,9 @@ fi
 # 3. Public /boutique benefit banner, dynamic category filters, promo badge & compare-at price.
 http_request GET "/boutique"
 assert_status "GET /boutique returns 200" "200"
-assert_body_contains "/boutique displays benefit shipping banner" "Livraison offerte dès le 2ᵉ pack"
+assert_body_contains "/boutique displays benefit shipping banner" "Livraison gratuite dès le 2ᵉ pack"
+assert_body_not_contains "/boutique uses gratuite instead of offerte" "Livraison offerte"
+assert_body_not_contains "/boutique promo card uses gratuite instead of offerte" "livraison offerte"
 assert_body_not_contains "/boutique hides 8 DT friction copy from marketing banner" "Livraison 8 DT"
 assert_body_not_contains "/boutique hides empty category filter autre" 'href="/boutique?cat=autre"'
 assert_body_contains "/boutique displays Offre Duo badge" "Offre Duo"
@@ -127,6 +129,9 @@ fetch_pack_csrf() {
 fetch_pack_csrf
 assert_status "GET /boutique/[offerPack] returns 200" "200"
 assert_body_contains "Product detail shows Pack tier table" "3+ packs"
+assert_body_contains "Product detail shows Livraison gratuite in pack tier table" "Livraison gratuite"
+assert_body_not_contains "Product detail omits pencils row from recap when unchecked" "<span>Boîte de 12 crayons</span>"
+assert_body_contains "Product detail uses non-breaking space in (+6 DT) label" "(+6&nbsp;DT)"
 assert_body_contains "Product detail shows Offre Duo badge" "Offre Duo"
 assert_body_contains "Product detail shows compare-at price 26 DT" "26 DT"
 
