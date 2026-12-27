@@ -40,11 +40,15 @@
       nextSize: null,
       nextLabel: "",
       upsellText:
-        "Maximum atteint (15 feuilles). Pour une commande plus grande, contactez-nous sur WhatsApp.",
+        "Maximum atteint (15 feuilles). Pour une commande plus grande, contactez-nous sur Instagram.",
     },
   };
 
-  var waDigits = (root.getAttribute("data-wa-digits") || "").trim();
+  var COPIED_MSG = "Message copié — collez-le dans le DM Athar";
+  var FALLBACK_MSG =
+    "Sélectionnez le récapitulatif ci-dessus pour le copier dans le DM Athar.";
+
+  var igDmUrl = (root.getAttribute("data-ig-dm-url") || "").trim();
   var pencilsCheckbox = document.getElementById("include_pencils");
   var tierRadios = Array.prototype.slice.call(
     root.querySelectorAll('input[name="pack_size"]'),
@@ -80,7 +84,13 @@
   var summaryShippingEl = document.getElementById("summary-shipping");
   var summaryTotalEl = document.getElementById("summary-total");
   var submitBtn = document.getElementById("bundle-submit-btn");
-  var waLink = document.getElementById("bundle-wa-link");
+  var dmPreviewEl = document.getElementById("ig-dm-preview-text");
+  var dmCopyBtn = document.getElementById("ig-dm-copy-btn");
+  var dmLink = document.getElementById("ig-dm-link");
+  var dmFeedbackEl = document.getElementById("ig-dm-feedback");
+  var copyToastEl = document.getElementById("dm-copy-toast");
+  var copyToastTextEl = document.getElementById("dm-copy-toast-text");
+  var copyToastCloseBtn = document.getElementById("dm-copy-toast-close");
 
   var state = {
     packSize: 10,
@@ -90,6 +100,7 @@
     sheetsById: {},
     sheetOrder: [],
     toastTimer: null,
+    copyToastTimer: null,
   };
 
   function formatMillimes(m) {
@@ -152,7 +163,12 @@
       var id = state.sheetOrder[i];
       var q = state.quantities[id] || 0;
       if (q > 0) {
-        items.push({ id: id, title: state.sheetsById[id].title, quantity: q });
+        items.push({
+          id: id,
+          title: state.sheetsById[id].title,
+          universe: state.sheetsById[id].universe,
+          quantity: q,
+        });
       }
     }
     return items;
@@ -167,36 +183,137 @@
     }
   }
 
-  function buildWhatsAppHref(customMsg) {
-    if (!waDigits) return "";
-    return "https://wa.me/" + waDigits + "?text=" + encodeURIComponent(customMsg);
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.className = "sr-copy-area";
+      ta.setAttribute("readonly", "readonly");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch {
+      return false;
+    }
   }
 
-  function buildCurrentWhatsAppUrl() {
-    if (!waDigits) return "";
+  function copyText(text, onDone) {
+    if (
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === "function" &&
+      window.isSecureContext
+    ) {
+      navigator.clipboard.writeText(text).then(
+        function () {
+          onDone(true);
+        },
+        function () {
+          onDone(fallbackCopy(text));
+        },
+      );
+      return;
+    }
+    onDone(fallbackCopy(text));
+  }
+
+  function hideCopyToast() {
+    if (!copyToastEl) return;
+    copyToastEl.hidden = true;
+    copyToastEl.classList.add("is-hidden");
+    if (state.copyToastTimer) {
+      clearTimeout(state.copyToastTimer);
+      state.copyToastTimer = null;
+    }
+  }
+
+  function showCopyFeedback(copied) {
+    var msg = copied ? COPIED_MSG : FALLBACK_MSG;
+    if (dmFeedbackEl) {
+      dmFeedbackEl.textContent = msg;
+      dmFeedbackEl.hidden = false;
+      dmFeedbackEl.classList.remove("is-hidden");
+    }
+    if (copyToastEl && copyToastTextEl) {
+      copyToastTextEl.textContent = msg;
+      copyToastEl.hidden = false;
+      copyToastEl.classList.remove("is-hidden");
+      if (state.copyToastTimer) clearTimeout(state.copyToastTimer);
+      state.copyToastTimer = setTimeout(hideCopyToast, 4500);
+    }
+  }
+
+  function detectBundleEdition(items) {
+    if (!items.length) return "Classique";
+    var hasVelours = false;
+    var allVelours = true;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].universe === "velours") {
+        hasVelours = true;
+      } else {
+        allVelours = false;
+      }
+    }
+    if (allVelours) return "Velours";
+    if (hasVelours) return "Mixte (Velours & Classique)";
+    return "Classique";
+  }
+
+  function buildCurrentInstagramMessage() {
     var tier = TIERS[state.packSize] || TIERS[10];
     var items = getSelectedItems();
+    var totalSelected = getTotalCount();
     var pencilsCost = state.includePencils ? PENCILS_PRICE : 0;
     var total = tier.price + pencilsCost + tier.shipping;
     var lines = [
       "Bonjour Athar ! Je souhaite commander un pack sur mesure :",
-      "- Palier : " + tier.name + " (" + tier.size + " feuilles — " + formatMillimes(tier.price) + ")",
-      "- Format : A4 (papier 160g)",
+      "• Marque : Athar (A4 · 160g)",
+      "• Pack : " +
+        tier.name +
+        " Sur-Mesure (" +
+        tier.size +
+        " planches — " +
+        formatMillimes(tier.price) +
+        ")",
+      "• Édition : " + detectBundleEdition(items),
     ];
     if (items.length > 0) {
-      lines.push("- Illustrations choisies :");
+      lines.push("• Planches sélectionnées (" + totalSelected + "/" + tier.size + ") :");
       items.forEach(function (it) {
-        lines.push("  • " + it.quantity + "× " + it.title);
+        lines.push("  - " + it.quantity + "× " + it.title);
       });
     } else {
-      lines.push("- Illustrations : à définir ensemble");
+      lines.push(
+        "• Planches sélectionnées : 0/" +
+          tier.size +
+          " (sélection à finaliser en DM)",
+      );
     }
     if (state.includePencils) {
-      lines.push("- Option : Boîte de 12 crayons de couleur (+6 DT)");
+      lines.push("• Option crayons : +12 crayons de couleur (+6 DT)");
     }
-    lines.push("- Livraison : " + (tier.shipping <= 0 ? "Gratuite (0 DT)" : formatMillimes(tier.shipping)));
-    lines.push("- Total à la livraison : " + formatMillimes(total));
-    return buildWhatsAppHref(lines.join("\n"));
+    lines.push(
+      tier.shipping <= 0
+        ? "• Livraison : Gratuite (dès 2 packs ou Pack 15)"
+        : "• Livraison : " +
+            formatMillimes(tier.shipping) +
+            " (frais standards — gratuite dès 2 packs ou Pack 15)",
+    );
+    lines.push(
+      "• Total estimé : " +
+        formatMillimes(total) +
+        " — Paiement à la livraison (Tunisie)",
+    );
+    return lines.join("\n");
+  }
+
+  function triggerInstagramCopy(customMsg) {
+    var msg = customMsg || buildCurrentInstagramMessage();
+    if (dmPreviewEl && !customMsg) dmPreviewEl.textContent = msg;
+    copyText(msg, showCopyFeedback);
   }
 
   function showUpsellToast() {
@@ -215,16 +332,20 @@
         hideToast();
       });
       upsellToastActions.appendChild(upBtn);
-    } else if (waDigits) {
-      var waBtn = document.createElement("a");
-      waBtn.className = "toast-wa-btn";
-      waBtn.href = buildWhatsAppHref(
-        "Bonjour Athar ! Je souhaite commander un pack sur mesure de plus de 15 feuilles.",
-      );
-      waBtn.target = "_blank";
-      waBtn.rel = "noopener noreferrer";
-      waBtn.textContent = "Contacter sur WhatsApp";
-      upsellToastActions.appendChild(waBtn);
+    } else if (igDmUrl) {
+      var igBtn = document.createElement("a");
+      igBtn.className = "toast-ig-btn";
+      igBtn.href = igDmUrl;
+      igBtn.target = "_blank";
+      igBtn.rel = "noopener noreferrer";
+      igBtn.textContent = "Commander sur Instagram";
+      igBtn.addEventListener("click", function () {
+        triggerInstagramCopy(
+          buildCurrentInstagramMessage() +
+            "\n• Demande spéciale : commande supérieure à 15 feuilles.",
+        );
+      });
+      upsellToastActions.appendChild(igBtn);
     }
 
     upsellToast.hidden = false;
@@ -463,9 +584,9 @@
       }
     }
 
-    // Live pre-filled WhatsApp DM button.
-    if (waLink && waDigits) {
-      waLink.href = buildCurrentWhatsAppUrl();
+    // Live structured Instagram DM recap preview.
+    if (dmPreviewEl) {
+      dmPreviewEl.textContent = buildCurrentInstagramMessage();
     }
   }
 
@@ -548,6 +669,22 @@
       { threshold: 0.05 },
     );
     stickyObserver.observe(summarySection);
+  }
+
+  if (dmCopyBtn) {
+    dmCopyBtn.addEventListener("click", function () {
+      triggerInstagramCopy();
+    });
+  }
+
+  if (dmLink) {
+    dmLink.addEventListener("click", function () {
+      triggerInstagramCopy();
+    });
+  }
+
+  if (copyToastCloseBtn) {
+    copyToastCloseBtn.addEventListener("click", hideCopyToast);
   }
 
   if (upsellCloseBtn) {

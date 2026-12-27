@@ -250,6 +250,15 @@ assert_body_contains "Custom bundle renders hidden format=A4 input" '<input type
 assert_body_not_contains "Custom bundle omits A5 format option" '<option value="A5">'
 assert_body_not_contains "Custom bundle omits format select dropdown" 'id="bundle_format"'
 assert_body_contains "Custom bundle renders mobile sticky bar with id" 'id="mobile-sticky-bar"'
+assert_body_contains "Custom bundle displays Instagram DM button" "Commander sur Instagram"
+EXPECTED_IG_HANDLE="${SHOP_IG_HANDLE:-${NEXT_PUBLIC_IG_HANDLE:-${SHOP_INSTAGRAM_HANDLE:-athar.studio.tn}}}"
+EXPECTED_IG_HANDLE="${EXPECTED_IG_HANDLE#@}"
+assert_body_contains "Custom bundle links to ig.me/m/${EXPECTED_IG_HANDLE}" "href=\"https://ig.me/m/${EXPECTED_IG_HANDLE}\""
+assert_body_contains "Custom bundle renders copy recap button" "Copier le récapitulatif"
+assert_body_contains "Custom bundle pre-renders structured Instagram DM preview" 'id="ig-dm-preview-text"'
+assert_body_contains "Custom bundle DM preview mentions Athar (A4 · 160g)" "Athar (A4 · 160g)"
+assert_body_contains "Custom bundle renders copy toast container" 'id="dm-copy-toast"'
+assert_body_not_contains "Custom bundle removes WhatsApp storefront DM button" "Composer ce pack sur WhatsApp"
 assert_body_not_contains "Custom bundle hides +8 DT shipping copy on tier cards" "+ 8 DT livraison"
 assert_body_contains "Custom bundle renders universe filter Velours" "Velours"
 assert_body_contains "Custom bundle renders universe filter Café & Chill" "Café &amp; Chill"

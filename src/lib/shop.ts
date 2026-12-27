@@ -260,22 +260,156 @@ export function buildShopDmWhatsAppUrl(
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
-/** Builds a safe Instagram DM URL when SHOP_INSTAGRAM_URL or SHOP_INSTAGRAM_HANDLE is set. */
+/** Default Instagram DM handle used when no override env var is configured. */
+export const DEFAULT_SHOP_IG_HANDLE = "athar.studio.tn";
+
+/**
+ * Resolves the configured Instagram handle for storefront DM orders.
+ * Precedence: SHOP_IG_HANDLE -> NEXT_PUBLIC_IG_HANDLE -> SHOP_INSTAGRAM_HANDLE -> default.
+ * Returns null ONLY when an env var is explicitly set to empty (or invalid),
+ * allowing operators to deliberately hide the DM block.
+ */
+export function getShopInstagramHandle(): string | null {
+  const candidates = [
+    process.env.SHOP_IG_HANDLE,
+    process.env.NEXT_PUBLIC_IG_HANDLE,
+    process.env.SHOP_INSTAGRAM_HANDLE,
+  ];
+  for (const raw of candidates) {
+    if (raw !== undefined) {
+      const cleaned = raw.trim().replace(/^@/, "");
+      if (!cleaned) return null;
+      return /^[A-Za-z0-9._]{1,30}$/.test(cleaned) ? cleaned : null;
+    }
+  }
+  return DEFAULT_SHOP_IG_HANDLE;
+}
+
+/**
+ * Builds the storefront Instagram DM URL (`https://ig.me/m/<handle>`).
+ * Returns null only when SHOP_INSTAGRAM_URL or the configured handle env var
+ * is explicitly set to an empty value.
+ */
 export function buildShopInstagramUrl(): string | null {
-  const rawUrl = process.env.SHOP_INSTAGRAM_URL?.trim();
-  if (rawUrl) {
+  if (process.env.SHOP_INSTAGRAM_URL !== undefined) {
+    const rawUrl = process.env.SHOP_INSTAGRAM_URL.trim();
+    if (!rawUrl) return null;
     try {
       const parsed = new URL(rawUrl);
       if (parsed.protocol === "https:") return parsed.href;
     } catch {
       return null;
     }
+    return null;
   }
-  const handle = process.env.SHOP_INSTAGRAM_HANDLE?.trim().replace(/^@/, "");
-  if (handle && /^[A-Za-z0-9._]{1,30}$/.test(handle)) {
-    return `https://instagram.com/${handle}`;
+  const handle = getShopInstagramHandle();
+  return handle ? `https://ig.me/m/${handle}` : null;
+}
+
+/** Detects whether a shop product belongs to the Velours or Classique edition. */
+export function detectShopEdition(product: {
+  category?: string;
+  title?: string;
+  promo_label?: string;
+}): "Velours" | "Classique" {
+  if (
+    product.category === "velours" ||
+    /velours/i.test(product.title ?? "") ||
+    /velours/i.test(product.promo_label ?? "")
+  ) {
+    return "Velours";
   }
-  return null;
+  return "Classique";
+}
+
+/** Builds the structured Instagram DM recap message for a single shop product/pack. */
+export function buildShopDmInstagramMessage(
+  product: {
+    title: string;
+    category?: string;
+    promo_label?: string;
+    format: string;
+    price_millimes: number;
+  },
+  opts?: { quantity?: number; includePencils?: boolean },
+): string {
+  const qty = Math.min(20, Math.max(1, opts?.quantity ?? 1));
+  const subtotal = product.price_millimes * qty;
+  const discount =
+    product.format === "Pack" && qty >= 3 ? Math.trunc((subtotal * 10) / 100) : 0;
+  const net = subtotal - discount;
+  const shipping =
+    (product.format === "Pack" && qty >= 2) || net >= FREE_SHIPPING_THRESHOLD_MILLIMES
+      ? 0
+      : DEFAULT_SHIPPING_MILLIMES;
+  const pencils = opts?.includePencils ? PENCILS_BUMP_MILLIMES : 0;
+  const total = net + pencils + shipping;
+  const edition = detectShopEdition(product);
+
+  const lines = [
+    "Bonjour Athar ! Je souhaite commander :",
+    "• Marque : Athar (A4 · 160g)",
+    `• Pack : ${product.title} (${formatMillimes(product.price_millimes)}) × ${qty}`,
+    `• Édition : ${edition}`,
+  ];
+  if (discount > 0) {
+    lines.push(`• Remise (-10 %) : -${formatMillimes(discount)}`);
+  }
+  if (opts?.includePencils) {
+    lines.push("• Option crayons : +12 crayons de couleur (+6 DT)");
+  }
+  lines.push(
+    shipping === 0
+      ? "• Livraison : Gratuite (dès 2 packs ou Pack 15)"
+      : `• Livraison : ${formatMillimes(shipping)} (frais standards — gratuite dès 2 packs ou Pack 15)`,
+  );
+  lines.push(`• Total estimé : ${formatMillimes(total)} — Paiement à la livraison (Tunisie)`);
+  return lines.join("\n");
+}
+
+/** Builds the structured Instagram DM recap message for a custom pack selection. */
+export function buildCustomBundleDmInstagramMessage(opts: {
+  tier: CustomBundleTier;
+  items?: { title: string; quantity: number; universe?: string }[];
+  includePencils?: boolean;
+}): string {
+  const items = opts.items ?? [];
+  const totalSelected = items.reduce((acc, it) => acc + it.quantity, 0);
+  const hasVelours = items.some((it) => it.universe === "velours");
+  const allVelours = items.length > 0 && items.every((it) => it.universe === "velours");
+  const edition = allVelours
+    ? "Velours"
+    : hasVelours
+      ? "Mixte (Velours & Classique)"
+      : "Classique";
+
+  const pencils = opts.includePencils ? PENCILS_BUMP_MILLIMES : 0;
+  const total = opts.tier.priceMillimes + pencils + opts.tier.shippingMillimes;
+
+  const lines = [
+    "Bonjour Athar ! Je souhaite commander un pack sur mesure :",
+    "• Marque : Athar (A4 · 160g)",
+    `• Pack : ${opts.tier.name} Sur-Mesure (${opts.tier.size} planches — ${formatMillimes(opts.tier.priceMillimes)})`,
+    `• Édition : ${edition}`,
+  ];
+  if (items.length > 0) {
+    lines.push(`• Planches sélectionnées (${totalSelected}/${opts.tier.size}) :`);
+    for (const item of items) {
+      lines.push(`  - ${item.quantity}× ${item.title}`);
+    }
+  } else {
+    lines.push(`• Planches sélectionnées : 0/${opts.tier.size} (sélection à finaliser en DM)`);
+  }
+  if (opts.includePencils) {
+    lines.push("• Option crayons : +12 crayons de couleur (+6 DT)");
+  }
+  lines.push(
+    opts.tier.shippingMillimes === 0
+      ? "• Livraison : Gratuite (dès 2 packs ou Pack 15)"
+      : `• Livraison : ${formatMillimes(opts.tier.shippingMillimes)} (frais standards — gratuite dès 2 packs ou Pack 15)`,
+  );
+  lines.push(`• Total estimé : ${formatMillimes(total)} — Paiement à la livraison (Tunisie)`);
+  return lines.join("\n");
 }
 
 /**

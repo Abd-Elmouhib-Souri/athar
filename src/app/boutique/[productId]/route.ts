@@ -1,9 +1,9 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { sendTelegramShopOrderAlert, type TelegramShopOrderPayload } from "@/lib/notify";
 import { normalizeTunisianPhone } from "@/lib/phone";
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
-import { VALID_GOVERNORATES } from "@/lib/shop";
+import { buildShopInstagramUrl, VALID_GOVERNORATES } from "@/lib/shop";
 import {
   createShopCsrfToken,
   SHOP_CSRF_COOKIE,
@@ -26,6 +26,33 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF_RE = /^ATH-[A-Z0-9]{6}$/;
+
+// Strict CSP permitting only same-origin external scripts (/shop/product-dm.js),
+// zero inline JS, for live price preview and Instagram DM clipboard copy.
+const PRODUCT_PAGE_CSP = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' https: data:",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+].join("; ");
+
+function productHtml(body: string, status: number): NextResponse {
+  return new NextResponse(body, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "same-origin",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": PRODUCT_PAGE_CSP,
+    },
+  });
+}
 
 type GalleryResult =
   | { status: "ok"; product: ShopProduct; images: ShopProductImage[] }
@@ -100,7 +127,7 @@ export async function GET(
     const activeImageId = rawImg && UUID_RE.test(rawImg) ? rawImg : undefined;
 
     const csrfToken = createShopCsrfToken(productId);
-    const res = html(
+    const res = productHtml(
       shopProductView({
         product: loaded.product,
         images: loaded.images,
@@ -108,6 +135,7 @@ export async function GET(
         csrfToken,
         confirmedRef,
         confirmedSummary,
+        igDmUrl: buildShopInstagramUrl(),
       }),
       200,
     );
@@ -125,8 +153,15 @@ function renderValidationError(
   error: string,
 ) {
   const freshCsrf = createShopCsrfToken(product.id);
-  const res = html(
-    shopProductView({ product, images, csrfToken: freshCsrf, values, error }),
+  const res = productHtml(
+    shopProductView({
+      product,
+      images,
+      csrfToken: freshCsrf,
+      values,
+      error,
+      igDmUrl: buildShopInstagramUrl(),
+    }),
     400,
   );
   res.cookies.set(SHOP_CSRF_COOKIE, freshCsrf, shopCsrfCookieOptions(SHOP_CSRF_TTL_S));
