@@ -7,9 +7,9 @@ import {
 import { normalizeTunisianPhone } from "@/lib/phone";
 import { isSameOrigin, redirectSeeOther } from "@/lib/same-origin";
 import {
+  buildShopInstagramUrl,
   DEFAULT_CUSTOM_PACK_SIZE,
   getCustomBundleTierBySize,
-  getShopWhatsAppDigits,
   VALID_BUNDLE_FORMATS,
   VALID_GOVERNORATES,
 } from "@/lib/shop";
@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
         csrfToken,
         confirmedRef,
         confirmedSummary,
-        whatsappDigits: getShopWhatsAppDigits(),
+        igDmUrl: buildShopInstagramUrl(),
       }),
       200,
     );
@@ -132,7 +132,7 @@ function renderBundleError(
       csrfToken: freshCsrf,
       values,
       error,
-      whatsappDigits: getShopWhatsAppDigits(),
+      igDmUrl: buildShopInstagramUrl(),
     }),
     400,
   );

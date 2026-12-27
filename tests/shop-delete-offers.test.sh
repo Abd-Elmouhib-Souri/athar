@@ -130,8 +130,14 @@ fetch_pack_csrf
 assert_status "GET /boutique/[offerPack] returns 200" "200"
 assert_body_contains "Product detail shows Pack tier table" "3+ packs"
 assert_body_contains "Product detail shows Livraison gratuite in pack tier table" "Livraison gratuite"
-assert_body_not_contains "Product detail omits pencils row from recap when unchecked" "<span>Boîte de 12 crayons</span>"
+assert_body_contains "Product detail hides pencils row by default when unchecked" 'id="prod-pencils-row" class="recap-row is-hidden" hidden'
 assert_body_contains "Product detail uses non-breaking space in (+6 DT) label" "(+6&nbsp;DT)"
+assert_body_contains "Product detail shows Instagram DM button" "Commander sur Instagram"
+EXPECTED_IG_HANDLE="${SHOP_IG_HANDLE:-${NEXT_PUBLIC_IG_HANDLE:-${SHOP_INSTAGRAM_HANDLE:-athar.studio.tn}}}"
+EXPECTED_IG_HANDLE="${EXPECTED_IG_HANDLE#@}"
+assert_body_contains "Product detail links to ig.me/m/${EXPECTED_IG_HANDLE}" "href=\"https://ig.me/m/${EXPECTED_IG_HANDLE}\""
+assert_body_contains "Product detail DM preview identifies Velours edition" "Édition : Velours"
+assert_body_not_contains "Product detail removes WhatsApp storefront DM button" "Commander sur WhatsApp"
 assert_body_contains "Product detail shows Offre Duo badge" "Offre Duo"
 assert_body_contains "Product detail shows compare-at price 26 DT" "26 DT"
 

@@ -11,13 +11,14 @@ import {
   type PublicNavTab,
 } from "@/lib/public-ui";
 import {
-  buildCustomBundleDmWhatsAppUrl,
-  buildShopDmWhatsAppUrl,
+  buildCustomBundleDmInstagramMessage,
+  buildShopDmInstagramMessage,
   buildShopInstagramUrl,
   BUNDLE_UNIVERSES,
   CUSTOM_BUNDLE_TIERS,
   DEFAULT_CUSTOM_PACK_SIZE,
   DEFAULT_SHIPPING_MILLIMES,
+  detectShopEdition,
   formatMillimes,
   formatShippingLabel,
   FREE_SHIPPING_THRESHOLD_MILLIMES,
@@ -521,8 +522,88 @@ label{
   padding-top:15px;
   border-top:1px solid var(--athar-border);
 }
-.dm-title{margin:0;font-size:0.85rem;color:var(--athar-muted)}
-.dm-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.dm-title{margin:0 0 10px;font-size:0.86rem;font-weight:600;color:var(--athar-ink)}
+.dm-preview{
+  margin:0 0 10px;
+  border:1px solid var(--athar-border);
+  border-radius:11px;
+  background:#F6F3ED;
+  overflow:hidden;
+}
+.dm-preview-toggle{
+  list-style:none;
+  padding:8px 12px;
+  font-size:0.8rem;
+  font-weight:600;
+  color:var(--athar-muted);
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.dm-preview-toggle::-webkit-details-marker{display:none}
+.dm-preview-toggle::after{content:"▾";font-size:0.8rem}
+.dm-preview[open] .dm-preview-toggle::after{content:"▴"}
+.dm-preview-text{
+  margin:0;
+  padding:10px 12px;
+  border-top:1px solid var(--athar-border);
+  background:var(--athar-surface-pure);
+  font-family:var(--font-sans);
+  font-size:0.78rem;
+  line-height:1.45;
+  color:var(--athar-ink);
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.dm-actions{
+  display:grid;
+  gap:8px;
+}
+.dm-copy-btn{
+  font-size:0.84rem;
+  padding:9px 14px;
+}
+.dm-feedback{
+  margin:9px 0 0;
+  padding:8px 11px;
+  border-radius:10px;
+  font-size:0.8rem;
+  font-weight:600;
+  color:var(--athar-ok);
+  background:var(--athar-ok-bg);
+  border:1px solid var(--athar-ok-border);
+}
+.dm-toast{
+  position:fixed;
+  left:50%;
+  bottom:22px;
+  transform:translateX(-50%);
+  z-index:60;
+  width:min(460px,calc(100vw - 28px));
+  padding:12px 15px;
+  border-radius:13px;
+  background:var(--athar-ink);
+  color:#FAFAF9;
+  border:1px solid var(--athar-gold);
+  box-shadow:0 16px 36px rgba(18,22,26,0.28);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-size:0.86rem;
+  font-weight:600;
+}
+@media (max-width:940px){
+  .dm-toast{bottom:78px}
+}
+.sr-copy-area{
+  position:fixed;
+  top:-9999px;
+  left:-9999px;
+  opacity:0;
+  pointer-events:none;
+}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .notice{
   padding:15px 18px;
@@ -1039,7 +1120,7 @@ label{
 }
 .toast-upgrade-btn{color:#FFFFFF;background:var(--athar-terracotta)}
 .toast-upgrade-btn:hover{background:var(--athar-terracotta-hover)}
-.toast-wa-btn{color:#FFFFFF;background:var(--athar-wa)}
+.toast-ig-btn{color:#FFFFFF;background:var(--athar-ig)}
 .empty{text-align:center;padding:40px 24px}
 .empty h1,.empty h2{
   margin:0 0 8px;
@@ -1188,7 +1269,31 @@ ${content}
   );
 }
 
-/** Public 2-column product detail + zero-JS gallery + COD checkout + pencils bump. */
+function renderInstagramDmBox(igDmUrl: string | null | undefined, initialMessage: string): string {
+  if (!igDmUrl) return "";
+  return `<div class="dm-box" id="ig-dm-box">
+<p class="dm-title">Vous préférez commander par message direct ?</p>
+<details class="dm-preview">
+<summary class="dm-preview-toggle">Aperçu du récapitulatif DM</summary>
+<pre id="ig-dm-preview-text" class="dm-preview-text" dir="auto">${escapeHtml(initialMessage)}</pre>
+</details>
+<div class="dm-actions">
+<button type="button" id="ig-dm-copy-btn" class="btn secondary full dm-copy-btn">Copier le récapitulatif</button>
+<a id="ig-dm-link" class="btn ig full" href="${escapeHtml(igDmUrl)}" target="_blank" rel="noopener noreferrer">Commander sur Instagram</a>
+</div>
+<p id="ig-dm-feedback" class="dm-feedback is-hidden" role="status" aria-live="polite" hidden></p>
+</div>`;
+}
+
+function renderDmCopyToast(igDmUrl: string | null | undefined): string {
+  if (!igDmUrl) return "";
+  return `<div id="dm-copy-toast" class="dm-toast is-hidden" role="status" aria-live="polite" hidden>
+<span id="dm-copy-toast-text">Message copié — collez-le dans le DM Athar</span>
+<button id="dm-copy-toast-close" type="button" class="upsell-close" aria-label="Fermer">×</button>
+</div>`;
+}
+
+/** Public 2-column product detail + gallery + COD checkout + Instagram DM recap copy. */
 export function shopProductView(params: {
   product: ShopProduct;
   images?: ShopProductImage[];
@@ -1198,6 +1303,7 @@ export function shopProductView(params: {
   error?: string;
   confirmedRef?: string;
   confirmedSummary?: ConfirmedOrderSummary;
+  igDmUrl?: string | null;
 }): string {
   const { product, csrfToken } = params;
   const images = params.images ?? [];
@@ -1259,21 +1365,15 @@ ${renderConfirmedSummary(params.confirmedSummary)}
     ),
   ].join("");
 
-  const waDmUrl = buildShopDmWhatsAppUrl(product, {
+  const igDmUrl =
+    params.igDmUrl !== undefined ? params.igDmUrl : buildShopInstagramUrl();
+  const edition = detectShopEdition(product);
+  const initialIgMessage = buildShopDmInstagramMessage(product, {
     quantity: qtyNum,
     includePencils,
   });
-  const igDmUrl = buildShopInstagramUrl();
-  const dmSection =
-    waDmUrl || igDmUrl
-      ? `<div class="dm-box">
-<p class="dm-title">Vous préférez commander par message direct ?</p>
-<div class="dm-row">
-${waDmUrl ? `<a class="btn wa" href="${escapeHtml(waDmUrl)}" target="_blank" rel="noopener noreferrer">Commander sur WhatsApp</a>` : ""}
-${igDmUrl ? `<a class="btn ig" href="${escapeHtml(igDmUrl)}" target="_blank" rel="noopener noreferrer">Commander par DM Instagram</a>` : ""}
-</div>
-</div>`
-      : "";
+  const dmSection = renderInstagramDmBox(igDmUrl, initialIgMessage);
+  const dmToast = renderDmCopyToast(igDmUrl);
 
   const packCountBadge =
     images.length > 1
@@ -1297,13 +1397,8 @@ ${igDmUrl ? `<a class="btn ig" href="${escapeHtml(igDmUrl)}" target="_blank" rel
 </table>`
       : `<p class="shipping-hint">${escapeHtml(STOREFRONT_SHIPPING_BENEFIT_COPY)}.</p>`;
 
-  const previewDiscountRow =
-    previewDiscount > 0
-      ? `<div class="recap-row"><span>Remise (-10 %)</span><strong dir="ltr">-${escapeHtml(formatMillimes(previewDiscount))}</strong></div>`
-      : "";
-  const previewPencilsRow = includePencils
-    ? `<div class="recap-row"><span>Boîte de 12 crayons</span><strong dir="ltr">+${escapeHtml(formatMillimes(PENCILS_BUMP_MILLIMES))}</strong></div>`
-    : "";
+  const previewDiscountRow = `<div id="prod-discount-row" class="recap-row${previewDiscount > 0 ? "" : " is-hidden"}"${previewDiscount > 0 ? "" : " hidden"}><span>Remise (-10 %)</span><strong id="prod-discount-val" dir="ltr">-${escapeHtml(formatMillimes(previewDiscount))}</strong></div>`;
+  const previewPencilsRow = `<div id="prod-pencils-row" class="recap-row${includePencils ? "" : " is-hidden"}"${includePencils ? "" : " hidden"}><span>Boîte de 12 crayons</span><strong dir="ltr">+6&nbsp;DT</strong></div>`;
 
   return layout(
     `${product.title} — Boutique Athar`,
@@ -1311,7 +1406,7 @@ ${igDmUrl ? `<a class="btn ig" href="${escapeHtml(igDmUrl)}" target="_blank" rel
 ${confirmedBanner}
 ${errBanner}
 
-<div class="detail-layout">
+<div id="product-checkout-root" class="detail-layout" data-product-title="${escapeHtml(product.title)}" data-product-format="${escapeHtml(product.format)}" data-product-edition="${escapeHtml(edition)}" data-unit-price="${escapeHtml(product.price_millimes)}">
 <section class="card gallery-card">
 <img class="prod-img" src="${mainImgSrc}" alt="${escapeHtml(product.title)}">
 ${galleryStrip}
@@ -1376,11 +1471,11 @@ ${packTiersHtml}
 </label>
 
 <div class="recap-box">
-<div class="recap-row"><span>Sous-total (${escapeHtml(qtyNum)} × ${escapeHtml(priceLabel)})</span><strong dir="ltr">${escapeHtml(formatMillimes(previewSubtotal))}</strong></div>
+<div class="recap-row"><span id="prod-subtotal-label">Sous-total (${escapeHtml(qtyNum)} × ${escapeHtml(priceLabel)})</span><strong id="prod-subtotal-val" dir="ltr">${escapeHtml(formatMillimes(previewSubtotal))}</strong></div>
 ${previewDiscountRow}
 ${previewPencilsRow}
-<div class="recap-row"><span>Livraison</span><strong class="${previewShipping === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(previewShipping === 0 ? "Gratuite" : formatMillimes(previewShipping))}</strong></div>
-<div class="recap-row total"><span>Total à la livraison</span><span dir="ltr">${escapeHtml(formatMillimes(previewTotal))}</span></div>
+<div class="recap-row"><span>Livraison</span><strong id="prod-shipping-val" class="${previewShipping === 0 ? "is-free" : ""}" dir="ltr">${escapeHtml(previewShipping === 0 ? "Gratuite" : formatMillimes(previewShipping))}</strong></div>
+<div class="recap-row total"><span>Total à la livraison</span><span id="prod-total-val" dir="ltr">${escapeHtml(formatMillimes(previewTotal))}</span></div>
 <p class="recap-note">Recalculé automatiquement selon la quantité et l'option crayons choisie.</p>
 </div>
 
@@ -1388,8 +1483,9 @@ ${previewPencilsRow}
 </form>
 ${dmSection}
 </section>
-</div>`,
-    { detail: true, activeNav: "boutique" },
+</div>
+${dmToast}`,
+    { detail: true, activeNav: "boutique", scriptSrc: "/shop/product-dm.js" },
   );
 }
 
@@ -1404,12 +1500,11 @@ export function shopCustomBundleView(params: {
   error?: string;
   confirmedRef?: string;
   confirmedSummary?: ConfirmedOrderSummary;
-  whatsappDigits?: string | null;
+  igDmUrl?: string | null;
 }): string {
   const { sheets, csrfToken } = params;
   const v = params.values ?? {};
   const quantities = v.quantities ?? {};
-  const selectedFormat = "A4";
   const includePencils = Boolean(v.include_pencils);
   const selectedPackSize =
     getCustomBundleTierBySize(v.pack_size ?? DEFAULT_CUSTOM_PACK_SIZE)?.size ??
@@ -1419,7 +1514,7 @@ export function shopCustomBundleView(params: {
 
   const initialSelected = sheets
     .filter((s) => (quantities[s.image_id] ?? 0) > 0)
-    .map((s) => ({ title: s.title, quantity: quantities[s.image_id] ?? 0 }));
+    .map((s) => ({ title: s.title, quantity: quantities[s.image_id] ?? 0, universe: s.universe }));
   const initialCount = initialSelected.reduce((acc, it) => acc + it.quantity, 0);
   const initialRemaining = activeTier.size - initialCount;
   const initialPencils = includePencils ? PENCILS_BUMP_MILLIMES : 0;
@@ -1445,21 +1540,15 @@ ${renderConfirmedSummary(params.confirmedSummary)}
     ),
   ].join("");
 
-  const waDmUrl = buildCustomBundleDmWhatsAppUrl({
-    format: selectedFormat,
+  const igDmUrl =
+    params.igDmUrl !== undefined ? params.igDmUrl : buildShopInstagramUrl();
+  const initialIgMessage = buildCustomBundleDmInstagramMessage({
     tier: activeTier,
     items: initialSelected,
     includePencils,
   });
-
-  const dmSection = waDmUrl
-    ? `<div class="dm-box">
-<p class="dm-title">Vous préférez finaliser directement par message ?</p>
-<div class="dm-row">
-<a id="bundle-wa-link" class="btn wa full" href="${escapeHtml(waDmUrl)}" target="_blank" rel="noopener noreferrer">Composer ce pack sur WhatsApp</a>
-</div>
-</div>`
-    : "";
+  const dmSection = renderInstagramDmBox(igDmUrl, initialIgMessage);
+  const dmToast = renderDmCopyToast(igDmUrl);
 
   const tierCardsHtml = CUSTOM_BUNDLE_TIERS.map((tier) => {
     const isSelected = tier.size === activeTier.size;
@@ -1508,7 +1597,7 @@ ${renderConfirmedSummary(params.confirmedSummary)}
 <h2>Aucune illustration disponible pour le moment</h2>
 <p class="muted">Revenez très bientôt dès l'ajout de nouvelles planches dans la boutique.</p>
 </section>`
-      : `<div id="bundle-builder-root" data-wa-digits="${escapeHtml(params.whatsappDigits ?? "")}">
+      : `<div id="bundle-builder-root" data-ig-dm-url="${escapeHtml(igDmUrl ?? "")}">
 <form method="post" action="/boutique/pack-sur-mesure">
 <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}">
 <div class="hp" aria-hidden="true">
@@ -1652,6 +1741,7 @@ ${dmSection}
 </div>
 <div id="upsell-toast-actions" class="upsell-toast-actions"></div>
 </div>
+${dmToast}
 </div>`;
 
   return layout(

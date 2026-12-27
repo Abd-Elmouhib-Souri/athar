@@ -145,8 +145,16 @@ assert_body_not_contains "Category filter autre hides mandala product" "Pack Sid
 
 http_request GET "/boutique/${PRODUCT_ID}"
 assert_status "GET /boutique/[id] returns 200" "200"
-assert_header_contains "GET /boutique/[id] sets CSP script-src 'none'" "content-security-policy" "script-src 'none'"
+assert_header_contains "GET /boutique/[id] sets strict CSP script-src 'self'" "content-security-policy" "script-src 'self'"
+assert_body_contains "Product page loads external product-dm.js" 'src="/shop/product-dm.js"'
 assert_body_contains "Product page displays COD notice" "Paiement à la livraison"
+assert_body_contains "Product page displays Instagram DM button" "Commander sur Instagram"
+EXPECTED_IG_HANDLE="${SHOP_IG_HANDLE:-${NEXT_PUBLIC_IG_HANDLE:-${SHOP_INSTAGRAM_HANDLE:-athar.studio.tn}}}"
+EXPECTED_IG_HANDLE="${EXPECTED_IG_HANDLE#@}"
+assert_body_contains "Product page links to ig.me/m/${EXPECTED_IG_HANDLE}" "href=\"https://ig.me/m/${EXPECTED_IG_HANDLE}\""
+assert_body_contains "Product page displays copy recap button" "Copier le récapitulatif"
+assert_body_contains "Product page pre-renders Athar (A4 · 160g) DM recap" "Athar (A4 · 160g)"
+assert_body_not_contains "Product page removes WhatsApp storefront DM button" "Commander sur WhatsApp"
 assert_body_contains "Product page renders CSRF hidden input" 'name="csrf_token"'
 assert_body_contains "Product page renders honeypot website input" 'name="website"'
 
